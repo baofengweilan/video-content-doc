@@ -1,8 +1,10 @@
 # video-content-doc
 
-**Local video/audio → styled Chinese "video content report" DOCX generator.**
+**Local video/audio → styled Chinese/English video content report DOCX generator.**
 
 Transcribe a video or audio file locally (nothing is uploaded), then generate a complete Word report with a cover, clickable table of contents, sections, tables, and the full transcript.
+
+The document chrome (TOC title, cover footer, default section labels) supports **Chinese or English** via `locale: "zh" | "en"`; the transcript itself can be Chinese, English, or mixed speech.
 
 Supported sources: local files, **Bilibili**, **YouTube**, **Douyin**, and **TikTok** — Bilibili/YouTube/TikTok via `yt-dlp` (TikTok is best-effort and may need network access + cookies), Douyin via `browser-use` reading the player's original audio.
 
@@ -16,7 +18,8 @@ Supported sources: local files, **Bilibili**, **YouTube**, **Douyin**, and **Tik
 
 - **Source coverage**: local files; Bilibili/YouTube/TikTok (`yt-dlp` for audio + metadata; TikTok is best-effort and may need cookies); Douyin (`browser-use` opens the video page, reads `music.playUrl`, downloads with a `Referer` header).
 - **Local ASR**: faster-whisper `large-v3`, CUDA on NVIDIA GPUs, CPU fallback.
-- **Multilingual**: `large-v3` is the multilingual checkpoint (99 languages), not the English-only `.en` model. Chinese, English, and mixed Chinese/English speech are supported.
+- **Multilingual ASR, bilingual chrome**: `large-v3` is the multilingual checkpoint (99 languages), not the English-only `.en` model. Chinese, English, and mixed Chinese/English speech are supported; `locale: zh|en` switches the TOC title and cover footer.
+- **One-command pipeline**: `make_report.py '<url-or-path>'` downloads/reads the media, transcribes, and renders a baseline DOCX in one run; pass `--content` for the richer analysis report.
 - **Readable transcript**: tiny ASR segments are merged into 20–30 s paragraphs with punctuation; SRT keeps sentence-level timing.
 - **Styled DOCX**: dark cover, teal headings, table header `#1B6B7A`, alternating rows `#EDF3F5`, headers/footers, Roman page numbers for the TOC and Arabic for the body.
 - **TOC ready on open**: entries and page numbers are written at build time, page breaks are inserted to lock pagination, and each entry is an internal hyperlink. Ctrl+Click (Cmd+Click on macOS) in Word/WPS jumps to the section.
@@ -39,6 +42,23 @@ TikTok goes through the generic `yt-dlp` extractor. This repo does **not** inclu
 
 > Platform APIs and anti-bot rules change. This project only provides local processing tools; only process content you own or are authorized to use.
 
+### One-command pipeline
+
+Give it a URL or a local path; it does download → ASR → DOCX in one run:
+
+```bash
+python skills/speech-to-text/make_report.py '<url-or-local-path>' -o report.docx --language en --locale en
+```
+
+- URL: `yt-dlp` downloads the best audio and metadata (Bilibili / YouTube / TikTok; Douyin best-effort).
+- Local path: used directly; duration via `ffprobe`.
+- Output: cover + metadata table + full transcript, with the same static/clickable TOC.
+- This baseline does **not** invent analysis sections. For the fuller “core arguments / section-by-section” report, pass a prepared `content.json` with `--content`, or let the agent workflow in `SKILL.md` build it.
+
+```bash
+python skills/speech-to-text/make_report.py '<url>' --content report.json -o report.docx --locale en
+```
+
 ### Repo layout
 
 ```text
@@ -47,6 +67,7 @@ video-content-doc/
 │  ├─ SKILL.md                 # agent workflow / report structure / quality rules
 │  ├─ stt.py                   # local ASR + paragraph merge + punctuation
 │  ├─ make_content_doc.py      # content.json → styled docx
+│  ├─ make_report.py           # one command: URL/local file → docx
 │  ├─ config.example.json      # copy to config.json
 │  └─ templates/example_content.json
 ├─ examples/synthetic_content.json
@@ -173,6 +194,7 @@ Three top-level keys:
 
 | Key | Content |
 |---|---|
+| `locale` | Document chrome language: `zh` (default) or `en` (TOC title, cover footer) |
 | `cover` | kicker, 1–2 title lines, subtitle, source / published / organized / method, header, footer |
 | `blocks` | ordered `h1 / h2 / p / caption / table / note` blocks |
 | `transcript` | heading, note, `lines: [{time, text}]` |
@@ -201,6 +223,8 @@ OK docx -> ...  toc=15  pagebreaks=14  links=15
 - Unknown / mixed: leave `language` empty (auto-detect), or omit `--language`
 
 For pure English, `large-v3` works well; setting `--language en` avoids misdetection on short or noisy clips. It is not the English-only `.en` checkpoint.
+
+`locale` controls the document chrome, not the ASR: `zh` → “目 录 / 视频内容整理文档”, `en` → “Contents / Video Content Report”. Set it in `content.json` or with `make_report.py --locale en`.
 
 ### TOC and page numbers
 
@@ -242,7 +266,8 @@ If you edit the body manually, regenerate the document so page numbers stay in s
 
 - **来源覆盖**：本地文件；B 站 / YouTube / TikTok（`yt-dlp` 下载音频 + 元数据；TikTok 为 best-effort，常需 cookies）；抖音（`browser-use` 打开视频页，读取播放器 `music.playUrl` 原声，`curl` 带 Referer 下载）。
 - **本地转写**：faster-whisper `large-v3`，支持 NVIDIA GPU（CUDA）与 CPU 降级。
-- **多语种**：`large-v3` 是多语种模型（99 种语言），不是英文专用的 `.en` 版本；中文、英文、中英混说都支持。
+- **多语种 ASR，中英双语界面**：`large-v3` 是多语种模型（99 种语言），不是英文专用的 `.en` 版本；中文、英文、中英混说都支持。`locale: zh|en` 可切换目录标题和封面页脚。
+- **一键生成**：`make_report.py '<url-or-path>'` 下载/读取媒体 → 转写 → 直接生成基线 docx；需要完整分析版时传 `--content`。
 - **口播稿不切碎**：默认按停顿 / 时长把细碎识别段合并成 20–30 秒的段落，并补句读标点；SRT 仍保留逐句。
 - **参考稿版式**：深蓝封面、青绿标题、表头 `#1B6B7A`、隔行 `#EDF3F5`、页眉页脚、目录罗马页码 / 正文阿拉伯页码。
 - **目录打开即用**：生成时把条目和页码写死，并插入分页符锁定分页；目录条目是内部超链接，Word / WPS 中 **Ctrl + 鼠标左键** 跳转（macOS 用 Cmd + 点击）。
@@ -264,6 +289,21 @@ If you edit the body manually, regenerate the document so page numbers stay in s
 TikTok 走 `yt-dlp` 的通用 extractor。本仓库**没有** TikTok 专用的 `browser-use` 取源分支；如果 extractor 被反爬拦截，需要手动抓媒体地址，或补一个 TikTok 分支。
 
 > 平台接口和反爬策略会变化；本项目只提供本地处理工具，请只处理你拥有版权或已获授权的内容。
+
+### 一键生成（URL 或本地路径）
+
+```bash
+python skills/speech-to-text/make_report.py '<url-or-local-path>' -o report.docx --language zh --locale zh
+```
+
+- URL：`yt-dlp` 下载最佳音频 + 元数据（B 站 / YouTube / TikTok；抖音 best-effort）。
+- 本地路径：直接使用；时长用 `ffprobe` 读取。
+- 输出：封面 + 基本信息表 + 完整口播稿，目录仍为静态可点击。
+- 这是**基线稿**，不会编造“核心论点 / 逐节详解”等分析章节；需要完整版时，传入准备好的 `content.json`，或让 `SKILL.md` 里的代理工作流补充。
+
+```bash
+python skills/speech-to-text/make_report.py '<url>' --content report.json -o report.docx --locale zh
+```
 
 ### 目录结构
 
@@ -399,6 +439,7 @@ yt-dlp --skip-download --dump-json '<url>'
 
 | 块 | 内容 |
 |---|---|
+| `locale` | 文档界面语言：`zh`（默认）或 `en`（目录标题、封面页脚） |
 | `cover` | kicker、1–2 行大标题、副标题、来源 / 发布时间 / 整理时间 / 整理方式、页眉文字、页脚左右文字 |
 | `blocks` | 按顺序排列的 `h1 / h2 / p / caption / table / note` |
 | `transcript` | 口播稿标题、说明、`lines: [{time, text}]` |
@@ -429,6 +470,8 @@ OK docx -> ...  toc=15  pagebreaks=14  links=15
 - 未知 / 混合：`language` 留空（自动检测），或省略 `--language`
 
 纯英文内容用 `large-v3` 没问题；设 `--language en` 可以避免短音频/噪声下的误检测。它不是英文专用的 `.en` 模型。
+
+`locale` 只控制文档界面，不影响转写：`zh` → “目 录 / 视频内容整理文档”，`en` → “Contents / Video Content Report”。可以在 `content.json` 里设，或 `make_report.py --locale en`。
 
 ### 目录页码与跳转原理
 

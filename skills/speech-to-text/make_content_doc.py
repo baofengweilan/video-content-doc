@@ -577,9 +577,9 @@ def add_heading(doc, text, level, bookmark=None, bookmark_id=None):
 # ---------------------------------------------------------------- 分页与目录
 
 PAGE_BUDGET = 660.0      # pt；比 697.9 留约 5% 余量，防止估算误差把分页挤掉
-HEIGHT_INFLATE = 1.00    # 估算高度上浮
-LINE_FACTOR = 2.10       # 校准值：Word 中文 12pt + 1.3 倍行距（含文档网格）约 2.05em
-TABLE_LINE_FACTOR = 1.80 # 表格 10.5pt 行高约 1.90em
+HEIGHT_INFLATE = 1.00    # 估算高度系数（1.0 = 不再额外上浮）
+LINE_FACTOR = 2.10       # 校准值：Word 中文 12pt + 1.3 倍行距（含文档网格）约 2.10em
+TABLE_LINE_FACTOR = 1.80 # 表格 10.5pt 行高约 1.80em
 CAP_FACTOR = 0.78        # 校准值：有效行宽系数（标点/禁则导致提前换行）
 TEXT_W_PT = 15.5 / 2.54 * 72  # 439.4pt
 

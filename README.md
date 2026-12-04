@@ -6,7 +6,7 @@ Transcribe a video or audio file locally (nothing is uploaded), then generate a 
 
 Supported sources: local files, **Bilibili**, **YouTube**, and **Douyin** — Bilibili/YouTube via `yt-dlp`, Douyin via `browser-use` reading the player's original audio.
 
-> 中文版在下方 · Chinese version below.
+
 
 ---
 

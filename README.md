@@ -19,7 +19,7 @@ Supported sources: local files, **Bilibili**, **YouTube**, **Douyin**, and **Tik
 - **Source coverage**: local files; Bilibili/YouTube/TikTok (`yt-dlp` for audio + metadata; TikTok is best-effort and may need cookies); Douyin (`browser-use` opens the video page, reads `music.playUrl`, downloads with a `Referer` header).
 - **Local ASR**: faster-whisper `large-v3`, CUDA on NVIDIA GPUs, CPU fallback.
 - **Multilingual ASR, locale packs**: `large-v3` supports 99 languages. Document chrome ships packs for `en / zh / ja / ko / es / fr / de / ru / pt / it`; missing languages fall back to English. Add a pack in `locales.json` to extend, no code change.
-- **One-command pipeline**: `make_report.py '<url-or-path>'` downloads/reads the media, transcribes, and renders a baseline DOCX in one run; pass `--content` for the richer analysis report.
+- **Full-report pipeline**: `make_report.py` takes a URL/local file plus a prepared `content.json` and renders **one full report** — no separate baseline/short version.
 - **Readable transcript**: tiny ASR segments are merged into 20–30 s paragraphs with punctuation; English breaks at sentence ends once a paragraph is long enough. SRT keeps sentence-level timing.
 - **Fixes map**: `--fixes fixes.json` normalizes product names the ASR misheard (for example `Nvidia Ace` → `NVIDIA ACE`); `fixes.example.json` is a template.
 - **Styled DOCX**: dark cover, teal headings, table header `#1B6B7A`, alternating rows `#EDF3F5`, headers/footers, Roman page numbers for the TOC and Arabic for the body.
@@ -43,30 +43,26 @@ TikTok goes through the generic `yt-dlp` extractor. This repo does **not** inclu
 
 > Platform APIs and anti-bot rules change. This project only provides local processing tools; only process content you own or are authorized to use.
 
-### One-command pipeline
+### Full-report pipeline
 
-Give it a URL or a local path; it does download → ASR → DOCX in one run:
-
-```bash
-python skills/speech-to-text/make_report.py '<url-or-local-path>' -o report.docx
-```
-
-- **Defaults**: `--language auto` detects the spoken language; `--locale auto` uses Chinese labels for a Chinese video and English labels otherwise. No flags needed.
-- URL: `yt-dlp` downloads the best audio and metadata (Bilibili / YouTube / TikTok; Douyin best-effort).
-- Local path: used directly; duration via `ffprobe`.
-- Output: cover + metadata table + full transcript, with the same static/clickable TOC.
-- This baseline does **not** invent analysis sections. For the fuller “core arguments / section-by-section” report, pass a prepared `content.json` with `--content`, or let the agent workflow in `SKILL.md` build it.
-- Force a language only when needed: `--language en --locale en`.
+`make_report.py` builds the **full organized report** from media + `content.json`. The analysis sections (core takeaways, section-by-section, caveats) are authored in `content.json`; the script handles download/ASR/rendering. It does **not** produce a separate baseline.
 
 ```bash
-python skills/speech-to-text/make_report.py '<url>' --content report.json -o report.docx
+python skills/speech-to-text/make_report.py '<url-or-local-path>' \
+  --content report.json -o report.docx
 ```
+
+- `--content` is required: cover, sections, tables, transcript.
+- If `content.json` already contains transcript lines, download/ASR is skipped.
+- Otherwise URL → `yt-dlp`; local file → used directly; then local ASR.
+- `--language auto`, `--locale auto` by default; language/locale follow detection and content.
+- Output: one full DOCX with cover, static clickable TOC, analysis sections, tables, and the full transcript.
 
 Normalize product names the ASR misheard:
 
 ```bash
 python skills/speech-to-text/make_report.py '<url-or-path>' \
-  --fixes fixes.example.json -o report.docx
+  --content report.json --fixes fixes.example.json -o report.docx
 ```
 
 ### Repo layout
@@ -77,7 +73,7 @@ video-content-doc/
 │  ├─ SKILL.md                 # agent workflow / report structure / quality rules
 │  ├─ stt.py                   # local ASR + paragraph merge + punctuation
 │  ├─ make_content_doc.py      # content.json → styled docx
-│  ├─ make_report.py           # one command: URL/local file → docx
+│  ├─ make_report.py           # media + content.json → full docx
 │  ├─ config.example.json      # copy to config.json
 │  ├─ locales.json             # document chrome packs (en/zh/ja/ko/es/fr/de/ru/pt/it)
 │  ├─ fixes.example.json       # proper-noun / homophone replacement map
@@ -296,7 +292,7 @@ Covers language voting, the fixes map, English punctuation/spacing, sentence-awa
 - **来源覆盖**：本地文件；B 站 / YouTube / TikTok（`yt-dlp` 下载音频 + 元数据；TikTok 为 best-effort，常需 cookies）；抖音（`browser-use` 打开视频页，读取播放器 `music.playUrl` 原声，`curl` 带 Referer 下载）。
 - **本地转写**：faster-whisper `large-v3`，支持 NVIDIA GPU（CUDA）与 CPU 降级。
 - **多语种 ASR，locale 语言包**：`large-v3` 支持 99 种语言；文档界面内置 `en / zh / ja / ko / es / fr / de / ru / pt / it` 语言包，缺失语言回退英文。往 `locales.json` 加一组词即可扩展，不用改代码。
-- **一键生成**：`make_report.py '<url-or-path>'` 下载/读取媒体 → 转写 → 直接生成基线 docx；需要完整分析版时传 `--content`。
+- **完整整理版流水线**：`make_report.py` 接收媒体 + `content.json`，**只生成一份完整报告**，不再输出基线/简版。
 - **口播稿不切碎**：默认按停顿 / 时长把细碎识别段合并成 20–30 秒的段落，并补句读标点；SRT 仍保留逐句。
 - **参考稿版式**：深蓝封面、青绿标题、表头 `#1B6B7A`、隔行 `#EDF3F5`、页眉页脚、目录罗马页码 / 正文阿拉伯页码。
 - **目录打开即用**：生成时把条目和页码写死，并插入分页符锁定分页；目录条目是内部超链接，Word / WPS 中 **Ctrl + 鼠标左键** 跳转（macOS 用 Cmd + 点击）。
@@ -319,22 +315,20 @@ TikTok 走 `yt-dlp` 的通用 extractor。本仓库**没有** TikTok 专用的 `
 
 > 平台接口和反爬策略会变化；本项目只提供本地处理工具，请只处理你拥有版权或已获授权的内容。
 
-### 一键生成（URL 或本地路径）
+### 完整整理版流水线
+
+`make_report.py` 用媒体 + `content.json` 构建**完整整理版**；核心论点、逐节详解等分析章节写在 `content.json`，脚本负责下载 / 转写 / 排版。**不再生成单独的基线稿**。
 
 ```bash
-python skills/speech-to-text/make_report.py '<url-or-local-path>' -o report.docx
+python skills/speech-to-text/make_report.py '<url-or-local-path>' \
+  --content report.json -o report.docx
 ```
 
-- **默认自动**：`--language auto` 检测口播语言；`--locale auto` 匹配对应语言包，缺包回退英文。不需要手动传参数。
-- URL：`yt-dlp` 下载最佳音频 + 元数据（B 站 / YouTube / TikTok；抖音 best-effort）。
-- 本地路径：直接使用；时长用 `ffprobe` 读取。
-- 输出：封面 + 基本信息表 + 完整口播稿，目录仍为静态可点击。
-- 这是**基线稿**，不会编造“核心论点 / 逐节详解”等分析章节；需要完整版时，传入准备好的 `content.json`，或让 `SKILL.md` 里的代理工作流补充。
-- 只有需要强制语言时才加 `--language en --locale en` 这类参数。
-
-```bash
-python skills/speech-to-text/make_report.py '<url>' --content report.json -o report.docx
-```
+- `--content` 必需：封面、分节、表格、口播稿。
+- `content.json` 已含口播稿 → 跳过下载/转写。
+- 否则 URL 走 `yt-dlp`，本地文件直接使用，然后本地转写。
+- `--language auto`、`--locale auto` 默认；语言/界面跟随检测结果与 content。
+- 输出一份完整 DOCX：封面 + 静态可点击目录 + 分析章节 + 表格 + 全文稿。
 
 ASR 专名听错时用修正表：
 
@@ -351,7 +345,7 @@ video-content-doc/
 │  ├─ SKILL.md                 # 代理技能说明（工作流 / 文档结构 / 质量规则）
 │  ├─ stt.py                   # 本地转写 + 段落合并 + 标点
 │  ├─ make_content_doc.py      # content.json → 版式化 docx
-│  ├─ make_report.py           # 一条命令：URL/本地文件 → docx
+│  ├─ make_report.py           # 媒体 + content.json → 完整 docx
 │  ├─ config.example.json      # 配置模板（复制为 config.json）
 │  ├─ locales.json             # 界面语言包（en/zh/ja/ko/es/fr/de/ru/pt/it）
 │  ├─ fixes.example.json       # 专名/同音字替换表

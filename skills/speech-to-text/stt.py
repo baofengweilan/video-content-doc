@@ -172,6 +172,14 @@ def pick_language(votes, probs):
     return lang, prob
 
 
+def apply_fixes(text, fixes):
+    """按 fixes.json 做专名/同音字替换（区分大小写）。"""
+    for src, dst in (fixes or {}).items():
+        if src:
+            text = text.replace(src, dst)
+    return text
+
+
 def merge_segments(lines, max_chars=160, max_seconds=25.0, max_gap=1.0):
     """把细碎的 whisper 段合并成适合阅读的段落。
 
@@ -211,6 +219,7 @@ def main():
     ap.add_argument("--beam", type=int)
     ap.add_argument("--vad", action="store_true")
     ap.add_argument("--prompt")
+    ap.add_argument("--fixes", help="专名/同音字替换表 JSON（{\"误识别\":\"正确\"}）")
     ap.add_argument("--device", choices=["cuda", "cpu"], help="覆盖 config.device")
     ap.add_argument("--compute-type", default="", help="覆盖 config.compute_type，如 int8_float16")
     ap.add_argument("--raw", action="store_true", help="txt 输出不合并，保留逐段")
@@ -239,6 +248,10 @@ def main():
     beam = args.beam or cfg.get("beam_size", 5)
     use_vad = args.vad or cfg.get("vad_filter", False)
     prompt = args.prompt or cfg.get("initial_prompt") or None
+    fixes = {}
+    if args.fixes:
+        with open(args.fixes, encoding="utf-8") as f:
+            fixes = json.load(f)
 
     from faster_whisper import WhisperModel
 
@@ -282,6 +295,9 @@ def main():
                     lines.append((offset + seg.start, offset + seg.end, text))
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
+
+    if fixes:
+        lines = [(s, e, apply_fixes(t, fixes)) for s, e, t in lines]
 
     out = args.out or os.path.splitext(src)[0] + ("." + args.format)
     paragraphs = []

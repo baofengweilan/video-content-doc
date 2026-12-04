@@ -1,14 +1,14 @@
 # video-content-doc
 
-**Local video/audio → styled Chinese/English video content report DOCX generator.**
+**Link or local file → auto-download → transcribe → styled Chinese/English DOCX report.**
 
-Transcribe a video or audio file locally (nothing is uploaded), then generate a complete Word report with a cover, clickable table of contents, sections, tables, and the full transcript.
+Give it a Bilibili / YouTube / Douyin / TikTok link, or a local audio/video file. For links, `yt-dlp` downloads the audio (Douyin uses `browser-use` to read the player's original audio); for local files it reads them directly. Transcription runs **locally** with faster-whisper — nothing is uploaded. Output: a Word report with cover, clickable TOC, sections, tables, and the full transcript.
 
 The document chrome (TOC title, cover footer, default section labels) supports **Chinese or English** via `locale: "zh" | "en"`; the transcript itself can be Chinese, English, or mixed speech.
 
 Supported sources: local files, **Bilibili**, **YouTube**, **Douyin**, and **TikTok** — Bilibili/YouTube/TikTok via `yt-dlp` (TikTok is best-effort and may need network access + cookies), Douyin via `browser-use` reading the player's original audio.
 
-
+> 中文版在下方 · Chinese version below.
 
 ---
 
@@ -258,9 +258,7 @@ If you edit the body manually, regenerate the document so page numbers stay in s
 
 ### 简介
 
-把视频/音频在本地离线转成文字稿，再生成一份完整的中文《视频内容整理》Word 文档：封面、可点击目录、分节详解、表格、完整口播稿。全程不上传音频。
-
-支持本地文件，以及 **B 站、YouTube、抖音、TikTok（国际版抖音，best-effort）** 分享链接：B 站/YouTube/TikTok 用 `yt-dlp`（TikTok 常需网络可达 + cookies），抖音用 `browser-use` 读取播放器原声（带 Referer 下载）。
+给一段 **B 站 / YouTube / 抖音 / TikTok 链接**，或直接给**本地音视频文件**：链接由 `yt-dlp` 下载音频（抖音走 `browser-use` 读取播放器原声），本地文件直接读取；随后在本机用 faster-whisper 转写，最后生成一份带封面、可点击目录、分节详解、表格、完整口播稿的 Word 整理文档。音频不上传，输出支持中/英双语界面。
 
 ### 特性
 

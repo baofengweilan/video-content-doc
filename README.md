@@ -4,9 +4,9 @@
 
 Transcribe a video or audio file locally (nothing is uploaded), then generate a complete Word report with a cover, clickable table of contents, sections, tables, and the full transcript.
 
-Supported sources: local files, **Bilibili**, **YouTube**, and **Douyin** — Bilibili/YouTube via `yt-dlp`, Douyin via `browser-use` reading the player's original audio.
+Supported sources: local files, **Bilibili**, **YouTube**, **Douyin**, and **TikTok** — Bilibili/YouTube/TikTok via `yt-dlp` (TikTok is best-effort and may need network access + cookies), Douyin via `browser-use` reading the player's original audio.
 
-
+> 中文版在下方 · Chinese version below.
 
 ---
 
@@ -14,7 +14,7 @@ Supported sources: local files, **Bilibili**, **YouTube**, and **Douyin** — Bi
 
 ### Features
 
-- **Source coverage**: local files; Bilibili/YouTube (`yt-dlp` for audio + metadata); Douyin (`browser-use` opens the video page, reads `music.playUrl`, downloads with a `Referer` header).
+- **Source coverage**: local files; Bilibili/YouTube/TikTok (`yt-dlp` for audio + metadata; TikTok is best-effort and may need cookies); Douyin (`browser-use` opens the video page, reads `music.playUrl`, downloads with a `Referer` header).
 - **Local ASR**: faster-whisper `large-v3`, CUDA on NVIDIA GPUs, CPU fallback.
 - **Multilingual**: `large-v3` is the multilingual checkpoint (99 languages), not the English-only `.en` model. Chinese, English, and mixed Chinese/English speech are supported.
 - **Readable transcript**: tiny ASR segments are merged into 20–30 s paragraphs with punctuation; SRT keeps sentence-level timing.
@@ -30,9 +30,12 @@ Supported sources: local files, **Bilibili**, **YouTube**, and **Douyin** — Bi
 | Local file | Pass it directly to `stt.py` | Fill manually |
 | **Bilibili** | `yt-dlp -f ba -o "<workdir>/audio.%(ext)s" '<url>'` | `yt-dlp --skip-download --dump-json '<url>'` |
 | **YouTube** | Same as above | Same as above |
+| **TikTok** | `yt-dlp -f "bestaudio/best" -x --audio-format m4a --cookies-from-browser chrome '<url>'` | `yt-dlp --skip-download --dump-json '<url>'` (cookies may be required) |
 | **Douyin** | `browser-use` opens `https://www.douyin.com/video/<id>`, read `window.player.config.awemeInfo.music.playUrl.urlList[0]`, then `curl` with `Referer: https://www.douyin.com/` | Read title/author/date/likes/comments from the page; omit fields you cannot get |
 
 The full Douyin path (player extraction, download, `ffprobe` check) is in `skills/speech-to-text/SKILL.md` under "从抖音等短视频链接取音频（优先路径）".
+
+TikTok goes through the generic `yt-dlp` extractor. This repo does **not** include a TikTok-specific `browser-use` fallback; if the extractor is blocked, capture the media URL manually or add a TikTok branch.
 
 > Platform APIs and anti-bot rules change. This project only provides local processing tools; only process content you own or are authorized to use.
 
@@ -233,11 +236,11 @@ If you edit the body manually, regenerate the document so page numbers stay in s
 
 把视频/音频在本地离线转成文字稿，再生成一份完整的中文《视频内容整理》Word 文档：封面、可点击目录、分节详解、表格、完整口播稿。全程不上传音频。
 
-支持本地文件，以及 **B 站、YouTube、抖音** 分享链接：B 站/YouTube 用 `yt-dlp`，抖音用 `browser-use` 读取播放器原声（带 Referer 下载）。
+支持本地文件，以及 **B 站、YouTube、抖音、TikTok（国际版抖音，best-effort）** 分享链接：B 站/YouTube/TikTok 用 `yt-dlp`（TikTok 常需网络可达 + cookies），抖音用 `browser-use` 读取播放器原声（带 Referer 下载）。
 
 ### 特性
 
-- **来源覆盖**：本地文件；B 站 / YouTube（`yt-dlp` 下载音频 + 元数据）；抖音（`browser-use` 打开视频页，读取播放器 `music.playUrl` 原声，`curl` 带 Referer 下载）。
+- **来源覆盖**：本地文件；B 站 / YouTube / TikTok（`yt-dlp` 下载音频 + 元数据；TikTok 为 best-effort，常需 cookies）；抖音（`browser-use` 打开视频页，读取播放器 `music.playUrl` 原声，`curl` 带 Referer 下载）。
 - **本地转写**：faster-whisper `large-v3`，支持 NVIDIA GPU（CUDA）与 CPU 降级。
 - **多语种**：`large-v3` 是多语种模型（99 种语言），不是英文专用的 `.en` 版本；中文、英文、中英混说都支持。
 - **口播稿不切碎**：默认按停顿 / 时长把细碎识别段合并成 20–30 秒的段落，并补句读标点；SRT 仍保留逐句。
@@ -253,9 +256,12 @@ If you edit the body manually, regenerate the document so page numbers stay in s
 | 本地文件 | 直接传给 `stt.py` | 手动填写 |
 | **Bilibili** | `yt-dlp -f ba -o "<workdir>/audio.%(ext)s" '<url>'` | `yt-dlp --skip-download --dump-json '<url>'` |
 | **YouTube** | 同上 | 同上 |
+| **TikTok** | `yt-dlp -f "bestaudio/best" -x --audio-format m4a --cookies-from-browser chrome '<url>'` | `yt-dlp --skip-download --dump-json '<url>'`（常需 cookies） |
 | **抖音** | `browser-use` 打开 `https://www.douyin.com/video/<id>`，读取 `window.player.config.awemeInfo.music.playUrl.urlList[0]`，再用 `curl` 带 `Referer: https://www.douyin.com/` 下载 | 页面读取标题 / 作者 / 发布时间 / 点赞 / 评论；拿不到的字段就不写 |
 
 抖音的完整路径（含播放器取源、下载、`ffprobe` 检查）见 `skills/speech-to-text/SKILL.md` 的「从抖音等短视频链接取音频（优先路径）」。
+
+TikTok 走 `yt-dlp` 的通用 extractor。本仓库**没有** TikTok 专用的 `browser-use` 取源分支；如果 extractor 被反爬拦截，需要手动抓媒体地址，或补一个 TikTok 分支。
 
 > 平台接口和反爬策略会变化；本项目只提供本地处理工具，请只处理你拥有版权或已获授权的内容。
 

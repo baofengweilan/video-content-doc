@@ -4,7 +4,9 @@
 
 把一段视频/音频在本地离线转成文字稿，并按固定版式生成一份完整的 Word 整理文档：封面、可点击目录、分节详解、表格、完整口播稿。全程不上传音频。
 
-> English: A fully local speech-to-text pipeline that turns videos/audio into a styled Chinese Word report — cover, clickable table of contents, sections, tables, and full transcript.
+支持本地音视频，以及 **B 站、YouTube、抖音** 分享链接：B 站/YouTube 用 `yt-dlp` 取音频和元数据，抖音用 `browser-use` 读取播放器里的原声音频（带 Referer 下载）。
+
+> English: A fully local speech-to-text pipeline that turns videos/audio into a styled Chinese Word report — cover, clickable table of contents, sections, tables, and full transcript. Sources: local files, Bilibili, YouTube, and Douyin (via browser-use player extraction).
 
 示例内容均为虚构，仅用于演示版式。
 
@@ -12,12 +14,28 @@
 
 ## 特性
 
+- **来源覆盖**：本地文件；B 站 / YouTube（`yt-dlp` 下载音频 + 元数据）；抖音（`browser-use` 打开视频页，读取播放器 `music.playUrl` 原声，`curl` 带 Referer 下载）。
 - **本地转写**：faster-whisper `large-v3`，支持 NVIDIA GPU（CUDA）与 CPU 降级。
 - **口播稿不切碎**：默认按停顿 / 时长把细碎识别段合并成 20–30 秒的段落，并补句读标点；SRT 仍保留逐句。
 - **参考稿版式**：深蓝封面、青绿标题、表头 `#1B6B7A`、隔行 `#EDF3F5`、页眉页脚、目录罗马页码 / 正文阿拉伯页码。
 - **目录打开即用**：生成时把条目和页码写死，并插入分页符锁定分页；目录条目是内部超链接，Word / WPS 中 **Ctrl + 鼠标左键** 跳转。
 - **内容与样式分离**：正文、分节、表格、口播稿由 `content.json` 驱动；版式由脚本锁定，换内容不需要改样式。
 - **自检**：生成结束打印 `toc=N pagebreaks=M links=N`，正常情况下 `links == toc`。
+
+---
+
+## 支持的来源
+
+| 来源 | 取音频 | 元数据 |
+|---|---|---|
+| 本地文件 | 直接传给 `stt.py` | 手动填写 |
+| **Bilibili** | `yt-dlp -f ba -o "<workdir>/audio.%(ext)s" '<url>'` | `yt-dlp --skip-download --dump-json '<url>'` |
+| **YouTube** | 同上 | 同上 |
+| **抖音** | `browser-use` 打开 `https://www.douyin.com/video/<id>`，读取 `window.player.config.awemeInfo.music.playUrl.urlList[0]`，再用 `curl` 带 `Referer: https://www.douyin.com/` 下载 | 页面读取标题 / 作者 / 发布时间 / 点赞 / 评论；拿不到的字段就不写 |
+
+抖音的完整路径（含播放器取源、下载、`ffprobe` 检查）见 `skills/speech-to-text/SKILL.md` 的「从抖音等短视频链接取音频（优先路径）」。
+
+> 平台接口和反爬策略会变化；本项目只提供本地处理工具，请只处理你拥有版权或已获授权的内容。
 
 ---
 
@@ -32,7 +50,6 @@ video-content-doc/
 │  ├─ config.example.json      # 配置模板（复制为 config.json）
 │  └─ templates/example_content.json
 ├─ examples/synthetic_content.json
-├─ docs/preview.png
 ├─ requirements.txt
 ├─ LICENSE
 └─ README.md
@@ -49,6 +66,8 @@ video-content-doc/
 | GPU | NVIDIA 显卡 + CUDA 推荐；CPU 也能跑，但 large-v3 较慢 |
 | Python 包 | `faster-whisper`、`python-docx`（见 `requirements.txt`） |
 | 模型 | `large-v3` 约 2.9GB（首次运行会下载） |
+| yt-dlp | 可选，下载 B 站 / YouTube 音频与元数据 |
+| browser-use | 可选，抖音读取播放器原声（agent skill，不在本仓库内） |
 
 ---
 
@@ -93,7 +112,34 @@ $env:HF_ENDPOINT = 'https://hf-mirror.com'
 
 ## 快速开始
 
-### 1. 转写
+### 1. 取音频（链接来源，可选）
+
+本地文件可跳过这一步，直接把文件传给 `stt.py`。
+
+**B 站 / YouTube：**
+
+```bash
+yt-dlp -f ba -o "<workdir>/audio.%(ext)s" '<url>'
+```
+
+**抖音：**
+
+用 `browser-use` 打开 `https://www.douyin.com/video/<id>`，在页面上下文读取：
+
+- 视频流：`window.player.config.url[0].src`（可能没有音频轨）
+- 原声音频：`window.player.config.awemeInfo.music.playUrl.urlList[0]`
+
+然后带 Referer 下载：
+
+```bash
+curl.exe -L --fail -A "<浏览器 UA>" \
+  -e "https://www.douyin.com/" \
+  -o "<workdir>/audio.mp3" "<audio_url>"
+```
+
+下载后先用 `ffprobe` 确认有 `codec_type=audio`。完整细节见 `skills/speech-to-text/SKILL.md`。
+
+### 2. 转写
 
 ```bash
 python skills/speech-to-text/stt.py <workdir>/video.mp4
@@ -111,7 +157,7 @@ python skills/speech-to-text/stt.py in.mp4 \
   --prompt "Cloudflare, Workers, Turnstile"   # 专名提示，慎用
 ```
 
-### 2. 取视频元数据（可选）
+### 3. 取视频元数据（可选）
 
 B 站 / YouTube：
 
@@ -121,7 +167,9 @@ yt-dlp --skip-download --dump-json '<url>'
 
 取 `title / uploader / upload_date / duration_string / view_count / like_count / comment_count / tags / description / webpage_url`。
 
-### 3. 写 `content.json`
+抖音：用 `browser-use` 在视频页读取标题、作者、发布时间、点赞/评论数；拿不到的字段就删掉对应行，不要猜。
+
+### 4. 写 `content.json`
 
 参考：
 
@@ -138,7 +186,7 @@ yt-dlp --skip-download --dump-json '<url>'
 
 表格列宽：2 列用 `[3.7, 11.8]`，3 列用 `[3.1, 6.5, 5.9]`（cm，合计 15.5）。
 
-### 4. 生成 Word
+### 5. 生成 Word
 
 ```bash
 python skills/speech-to-text/make_content_doc.py content.json \

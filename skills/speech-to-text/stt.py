@@ -139,6 +139,19 @@ def _end_punct(text):
     return text
 
 
+def pick_language(votes, probs):
+    """从各块的检测结果里选主语言；票数优先，概率次之。"""
+    if not votes:
+        return None, None
+    lang = max(
+        votes,
+        key=lambda k: (votes[k],
+                       sum(probs.get(k, [0.0])) / max(1, len(probs.get(k, [])))))
+    vals = probs.get(lang) or []
+    prob = round(sum(vals) / len(vals), 4) if vals else None
+    return lang, prob
+
+
 def merge_segments(lines, max_chars=160, max_seconds=25.0, max_gap=1.0):
     """把细碎的 whisper 段合并成适合阅读的段落。
 
@@ -172,7 +185,7 @@ def main():
     ap.add_argument("input")
     ap.add_argument("--out")
     ap.add_argument("--format", choices=["txt", "srt"], default="txt")
-    ap.add_argument("--language")
+    ap.add_argument("--language", help="zh / en / auto；auto=强制自动检测")
     ap.add_argument("--chunk", type=int)
     ap.add_argument("--beam", type=int)
     ap.add_argument("--vad", action="store_true")
@@ -196,7 +209,11 @@ def main():
     if not os.path.isfile(src):
         fail("输入文件不存在：" + src)
 
-    language = args.language or cfg.get("language") or None
+    requested_lang = args.language if args.language is not None else cfg.get("language")
+    if requested_lang and str(requested_lang).lower() != "auto":
+        language = requested_lang
+    else:
+        language = None
     chunk_seconds = args.chunk or cfg.get("chunk_seconds", 30)
     beam = args.beam or cfg.get("beam_size", 5)
     use_vad = args.vad or cfg.get("vad_filter", False)
@@ -223,13 +240,21 @@ def main():
     try:
         chunks = split_audio(src, chunk_seconds, workdir)
         lines = []
+        lang_votes = {}
+        lang_probs = {}
         for i, path in enumerate(chunks):
             offset = i * chunk_seconds
-            segments, _info = model.transcribe(
+            segments, info = model.transcribe(
                 path, language=language, beam_size=beam,
                 vad_filter=use_vad, initial_prompt=prompt,
                 word_timestamps=False,
             )
+            lang = getattr(info, "language", None)
+            if lang:
+                lang_votes[lang] = lang_votes.get(lang, 0) + 1
+                prob = getattr(info, "language_probability", None)
+                if prob is not None:
+                    lang_probs.setdefault(lang, []).append(float(prob))
             for seg in segments:
                 text = seg.text.strip()
                 if text:
@@ -255,11 +280,24 @@ def main():
     with open(out, "w", encoding="utf-8") as f:
         f.write(content + "\n")
 
+    detected, detected_prob = pick_language(lang_votes, lang_probs)
+    lang_info = {
+        "language": detected,
+        "probability": detected_prob,
+        "requested": language or "auto",
+        "votes": lang_votes,
+    }
+    lang_path = os.path.splitext(out)[0] + ".lang.json"
+    with open(lang_path, "w", encoding="utf-8") as f:
+        json.dump(lang_info, f, ensure_ascii=False, indent=2)
+
     duration = 0.0
     if lines:
         duration = lines[-1][1]
-    print("OK  format=%s  segments=%d  paragraphs=%d  duration≈%ds  ->  %s"
-          % (args.format, len(lines), len(paragraphs or lines), int(duration), out))
+    print("OK  format=%s  lang=%s  segments=%d  paragraphs=%d  duration≈%ds  ->  %s"
+          % (args.format, detected or "?", len(lines), len(paragraphs or lines),
+             int(duration), out))
+    print("    language -> %s" % lang_path)
 
 
 if __name__ == "__main__":

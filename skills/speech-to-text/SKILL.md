@@ -133,7 +133,7 @@ TikTok 常需要网络可达 + 登录 cookies；`yt-dlp --skip-download --dump-j
 1. **取元数据**（用于封面和表 1）：
    - B 站 / YouTube：`yt-dlp --skip-download --dump-json '<url>'`，取 `title / uploader / upload_date / duration_string / view_count / like_count / comment_count / tags / description / webpage_url`。
    - 抖音：用 browser-use 在页面读取标题、作者、发布时间、点赞/评论数；拿不到的字段就删掉该行，不要猜。
-2. **写 content.json**：读 `transcript.txt` 和 `<输出>.lang.json`（检测到的 language/probability），**用同一种语言写正文**；`locale` 设为 `zh`（中文视频）或 `en`（其他语言）。按固定结构填写（模板 `templates/example_content.json`，也可 `--example` 打印）。正文是「基于转写稿重新组织」，不是把逐字稿原样贴一遍。`transcript.lines` 要用润色后的版本：按语义合并成 20–30 秒的段落、补全句读标点、校正专名，不要把 stt.py 的原始逐段结果直接贴进去。
+2. **写 content.json**：读 `transcript.txt` 和 `<输出>.lang.json`（检测到的 language/probability），**用同一种语言写正文**；`locale` 用检测语言对应的语言包代码（`en / zh / ja / ko / es / fr / de / ru / pt / it`，缺包回退 `en`）。按固定结构填写（模板 `templates/example_content.json`；英文结构见 `templates/example_content_en.json`）。正文是「基于转写稿重新组织」，不是把逐字稿原样贴一遍。`transcript.lines` 要用润色后的版本：按语义合并成 20–30 秒的段落、补全句读标点、校正专名，不要把 stt.py 的原始逐段结果直接贴进去。
 3. **生成 docx**：`python make_content_doc.py content.json -o "<视频标题>_视频内容整理.docx"`。
 4. **报告产物**：音频、txt/srt、docx 三个路径一并给出。
 
@@ -147,6 +147,32 @@ TikTok 常需要网络可达 + 登录 cookies；`yt-dlp --skip-download --dump-j
 6. **四、评论区风向（热评与弹幕）**：只有真的抓到评论 / 弹幕时才写，用表 3 / 表 4；**抓不到就整节省略，绝不编造**。
 7. **五、补充提醒（整理者核对）**：只写能从元数据、官方文档或公开资料核实的内容，并注明「整理者补充，实际以官方为准」。
 8. **六、完整口播文字稿（全文收录）**：逐段 `[MM:SS] 文本`，保留口语语气；同音错字与专名做最小校正。
+
+### 文档结构（英文版，locale=en）
+
+1. **1. Video Overview**：Table 1 metadata + `1.1 About this document`。
+2. **2. Core Takeaways**：3 段左右，先主论点，再限定条件。
+3. **3. Section-by-Section**：每个 `h2` 带时间（`3.1 ... (00:00)`）；必要时加 Table 2（demo flow / comparison）。
+4. **4. What the Video Does Not Say**：视频没给的发布日期、硬件、准确率、地区等；如果有真实评论/弹幕，可改成 `4. Audience Reaction`，其余顺延。
+5. **5. Full Transcript**：逐段 `[MM:SS]` 全文稿。
+
+### 生成后检查（实战清单）
+
+- 读 `<输出>.lang.json`，确认检测语言与 `locale` 语言包一致（缺包应为英文回退）。
+- 生成器输出 `toc=N pagebreaks=M links=N`，确认 `links == toc`。
+- 英文稿检查 `word.word` 这种缺空格问题；标点后应有空格。
+- 专名用 `--fixes fixes.json` 统一（如 `Nvidia Ace → NVIDIA ACE`）；正文和全文稿都要一致。
+- 基线稿只含概况+全文稿；需要“核心论点/逐节详解”时，由代理写 content.json 或 `--content` 传入。
+- 在 Word/WPS 里打开，确认目录可点击、页码与正文一致。
+
+### 专名 / 同音字修正
+
+```powershell
+python skills/speech-to-text/stt.py audio.mp3 --fixes fixes.json
+python skills/speech-to-text/make_report.py "<url-or-file>" --fixes fixes.json -o report.docx
+```
+
+`fixes.json` 是 `{"误识别": "正确"}`，参考 `fixes.example.json`。替换区分大小写，按顺序执行。
 
 ### content.json 要点
 
@@ -181,6 +207,8 @@ TikTok 常需要网络可达 + 登录 cookies；`yt-dlp --skip-download --dump-j
 - 所有分节内容必须来自转写稿、元数据或可核实的公开资料；不确定的专名保留原样或用 `[?]` 标注，不臆造。
 - 数字、额度、日期以视频口径为准；视频未说的补充信息必须单独放进「五、补充提醒」并注明来源。
 - 正文用完整中文标点；口播稿保留口语（嗯、那个、脏话等）不改写，但应补全句读标点、按 20–30 秒合并成段，不要切成逐句短行。
+- 英文口播稿：当前段 ≥80 字符且以 `.`/`!`/`?` 结尾时优先断段；英文标点后补空格，避免 `word.word`。
+- 专名用 `--fixes fixes.json` 统一（如 `Nvidia Ace → NVIDIA ACE`），正文与全文稿保持一致。
 - 标题过长时拆成 1–2 行放 `title_lines`，不要缩小字号。
 
 ## 输出约定

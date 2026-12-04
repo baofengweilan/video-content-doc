@@ -71,8 +71,9 @@ curl.exe -L --fail -A "Mozilla/5.0 ... Chrome/158.0.0.0 Safari/537.36" `
 
 ## 配置（config.json，同目录）
 
-- `model`: large-v3
+- `model`: large-v3（多语种，支持中/英）
 - `device` / `compute_type`: cuda / float16
+- `language`: zh / en，留空则自动检测；英文内容用 en
 - `chunk_seconds`: 30（分块转写，避免一次性算整段频谱占大块内存）
 - `vad_filter`: false（VAD 在音乐/静音段易误判，导致漏字）
 - `initial_prompt`: 默认空；需要时再填产品名词表

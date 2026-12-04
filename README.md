@@ -1,30 +1,252 @@
 # video-content-doc
 
-**本地视频转写 → 中文《视频内容整理》Word 文档生成器**
+**Local video/audio → styled Chinese "video content report" DOCX generator.**
 
-把一段视频/音频在本地离线转成文字稿，并按固定版式生成一份完整的 Word 整理文档：封面、可点击目录、分节详解、表格、完整口播稿。全程不上传音频。
+Transcribe a video or audio file locally (nothing is uploaded), then generate a complete Word report with a cover, clickable table of contents, sections, tables, and the full transcript.
 
-支持本地音视频，以及 **B 站、YouTube、抖音** 分享链接：B 站/YouTube 用 `yt-dlp` 取音频和元数据，抖音用 `browser-use` 读取播放器里的原声音频（带 Referer 下载）。
+Supported sources: local files, **Bilibili**, **YouTube**, and **Douyin** — Bilibili/YouTube via `yt-dlp`, Douyin via `browser-use` reading the player's original audio.
 
-> English: A fully local speech-to-text pipeline that turns videos/audio into a styled Chinese Word report — cover, clickable table of contents, sections, tables, and full transcript. Sources: local files, Bilibili, YouTube, and Douyin (via browser-use player extraction).
-
-示例内容均为虚构，仅用于演示版式。
+> 中文版在下方 · Chinese version below.
 
 ---
 
-## 特性
+## English
+
+### Features
+
+- **Source coverage**: local files; Bilibili/YouTube (`yt-dlp` for audio + metadata); Douyin (`browser-use` opens the video page, reads `music.playUrl`, downloads with a `Referer` header).
+- **Local ASR**: faster-whisper `large-v3`, CUDA on NVIDIA GPUs, CPU fallback.
+- **Multilingual**: `large-v3` is the multilingual checkpoint (99 languages), not the English-only `.en` model. Chinese, English, and mixed Chinese/English speech are supported.
+- **Readable transcript**: tiny ASR segments are merged into 20–30 s paragraphs with punctuation; SRT keeps sentence-level timing.
+- **Styled DOCX**: dark cover, teal headings, table header `#1B6B7A`, alternating rows `#EDF3F5`, headers/footers, Roman page numbers for the TOC and Arabic for the body.
+- **TOC ready on open**: entries and page numbers are written at build time, page breaks are inserted to lock pagination, and each entry is an internal hyperlink. Ctrl+Click (Cmd+Click on macOS) in Word/WPS jumps to the section.
+- **Content/style separation**: sections, tables, and transcript come from `content.json`; styling is locked in the generator.
+- **Self-check**: the generator prints `toc=N pagebreaks=M links=N`; `links == toc` means every TOC entry is clickable.
+
+### Supported sources
+
+| Source | Audio | Metadata |
+|---|---|---|
+| Local file | Pass it directly to `stt.py` | Fill manually |
+| **Bilibili** | `yt-dlp -f ba -o "<workdir>/audio.%(ext)s" '<url>'` | `yt-dlp --skip-download --dump-json '<url>'` |
+| **YouTube** | Same as above | Same as above |
+| **Douyin** | `browser-use` opens `https://www.douyin.com/video/<id>`, read `window.player.config.awemeInfo.music.playUrl.urlList[0]`, then `curl` with `Referer: https://www.douyin.com/` | Read title/author/date/likes/comments from the page; omit fields you cannot get |
+
+The full Douyin path (player extraction, download, `ffprobe` check) is in `skills/speech-to-text/SKILL.md` under "从抖音等短视频链接取音频（优先路径）".
+
+> Platform APIs and anti-bot rules change. This project only provides local processing tools; only process content you own or are authorized to use.
+
+### Repo layout
+
+```text
+video-content-doc/
+├─ skills/speech-to-text/
+│  ├─ SKILL.md                 # agent workflow / report structure / quality rules
+│  ├─ stt.py                   # local ASR + paragraph merge + punctuation
+│  ├─ make_content_doc.py      # content.json → styled docx
+│  ├─ config.example.json      # copy to config.json
+│  └─ templates/example_content.json
+├─ examples/synthetic_content.json
+├─ requirements.txt
+├─ LICENSE
+└─ README.md
+```
+
+### Requirements
+
+| Item | Requirement |
+|---|---|
+| Python | 3.10+ |
+| ffmpeg | On PATH (chunking, resampling) |
+| GPU | NVIDIA + CUDA recommended; CPU works but `large-v3` is slow |
+| Python packages | `faster-whisper`, `python-docx` (see `requirements.txt`) |
+| Model | `large-v3`, ~2.9 GB (downloaded on first run) |
+| yt-dlp | Optional; Bilibili/YouTube audio + metadata |
+| browser-use | Optional; Douyin player extraction (an external agent skill, not vendored here) |
+
+### Install
+
+```bash
+git clone https://github.com/baofengweilan/video-content-doc.git
+cd video-content-doc
+pip install -r requirements.txt
+```
+
+Copy the config:
+
+```bash
+cd skills/speech-to-text
+cp config.example.json config.json
+```
+
+Edit `config.json`:
+
+- `device`: `cuda` or `cpu`
+- `compute_type`: `float16` (GPU), `int8_float16` (tight VRAM), `int8` (CPU)
+- `language`: `zh`, `en`, or empty for auto-detect
+- `hf_home`: model cache directory; empty = `~/.cache/huggingface`
+- `gpu_dll_dirs`: CUDA/cuDNN DLL directory on Windows (empty on Linux/macOS)
+
+Download the model (or just run `stt.py`, which downloads it automatically):
+
+```bash
+python -c "from faster_whisper import WhisperModel; WhisperModel('large-v3')"
+```
+
+China mirror:
+
+```bash
+# Linux/macOS
+export HF_ENDPOINT=https://hf-mirror.com
+# Windows PowerShell
+$env:HF_ENDPOINT = 'https://hf-mirror.com'
+```
+
+### Quick start
+
+#### 1. Get the audio (optional, for URLs)
+
+Skip this for local files.
+
+**Bilibili / YouTube:**
+
+```bash
+yt-dlp -f ba -o "<workdir>/audio.%(ext)s" '<url>'
+```
+
+**Douyin:**
+
+Use `browser-use` to open `https://www.douyin.com/video/<id>`, then read from the page:
+
+- video stream: `window.player.config.url[0].src` (may have no audio track)
+- original audio: `window.player.config.awemeInfo.music.playUrl.urlList[0]`
+
+Download with a Referer:
+
+```bash
+curl.exe -L --fail -A "<browser UA>" \
+  -e "https://www.douyin.com/" \
+  -o "<workdir>/audio.mp3" "<audio_url>"
+```
+
+Run `ffprobe` and confirm a `codec_type=audio` stream before transcribing.
+
+#### 2. Transcribe
+
+```bash
+python skills/speech-to-text/stt.py <workdir>/audio.m4a --language en
+```
+
+Defaults to `<workdir>/audio.txt` with `[MM:SS]` timestamps, merged into paragraphs.
+Use `--raw` for unmerged segments; `--format srt` for subtitles.
+
+```bash
+python skills/speech-to-text/stt.py in.mp4 \
+  --language zh \
+  --chunk 30 \
+  --prompt "Cloudflare, Workers, Turnstile"   # proper-noun hint; use sparingly
+```
+
+#### 3. Metadata (optional)
+
+Bilibili / YouTube:
+
+```bash
+yt-dlp --skip-download --dump-json '<url>'
+```
+
+Use `title / uploader / upload_date / duration_string / view_count / like_count / comment_count / tags / description / webpage_url`.
+
+Douyin: read title, author, publish time, likes and comments from the page with `browser-use`; drop fields you cannot get.
+
+#### 4. Write `content.json`
+
+See:
+
+- `skills/speech-to-text/templates/example_content.json`
+- `examples/synthetic_content.json`
+
+Three top-level keys:
+
+| Key | Content |
+|---|---|
+| `cover` | kicker, 1–2 title lines, subtitle, source / published / organized / method, header, footer |
+| `blocks` | ordered `h1 / h2 / p / caption / table / note` blocks |
+| `transcript` | heading, note, `lines: [{time, text}]` |
+
+Table widths: 2 columns `[3.7, 11.8]`; 3 columns `[3.1, 6.5, 5.9]` (cm, total 15.5).
+
+#### 5. Generate the DOCX
+
+```bash
+python skills/speech-to-text/make_content_doc.py content.json \
+  -o "<workdir>/<title>_视频内容整理.docx"
+```
+
+Example output:
+
+```text
+OK docx -> ...  toc=15  pagebreaks=14  links=15
+```
+
+### Languages
+
+`faster-whisper` uses OpenAI Whisper `large-v3`, a multilingual model trained on 99 languages. English is fully supported, as are Chinese and mixed Chinese/English speech.
+
+- Chinese: `--language zh`, or `"language": "zh"` in `config.json`
+- English: `--language en`, or `"language": "en"`
+- Unknown / mixed: leave `language` empty (auto-detect), or omit `--language`
+
+For pure English, `large-v3` works well; setting `--language en` avoids misdetection on short or noisy clips. It is not the English-only `.en` checkpoint.
+
+### TOC and page numbers
+
+1. `make_content_doc.py` estimates block heights using Chinese Word layout metrics (line height, line width, table row height).
+2. It inserts `w:pageBreakBefore` at the computed boundaries so the actual pagination matches.
+3. Each heading gets a bookmark (`_Toc_001`…); each TOC entry is a `w:hyperlink` to that bookmark.
+4. Page numbers are plain text written at build time — no "update field" step.
+
+Ctrl+Click (Cmd+Click on macOS) a TOC entry in Word/WPS. The in-app document panel usually supports a plain click.
+
+If you edit the body manually, regenerate the document so page numbers stay in sync.
+
+### Limitations
+
+- ASR can still mishear names and homophones; punctuation is heuristic. Proofread before publishing.
+- Page numbers are calibrated for Chinese Word layout; font substitution or a different Word/WPS/LibreOffice version can shift them by up to a page.
+- The generator inserts page breaks, so the bottom of a page may have some whitespace. That is intentional: it keeps the TOC page numbers accurate.
+- Windows `cublas64_12.dll is not found`: add the CUDA/cuDNN DLL directory to `gpu_dll_dirs`.
+- `large-v3` needs ~3 GB free RAM to load. If memory is tight, use `int8_float16` or CPU `int8`.
+
+### Copyright
+
+- This project provides transcription and typesetting tools only; it ships no video/audio content.
+- Only process content you own or are authorized to use. **Do not republish full transcripts of other people's videos.**
+- All examples in this repo are fictional and unrelated to any real video.
+- Provided "as is", without warranty.
+
+---
+
+## 中文
+
+### 简介
+
+把视频/音频在本地离线转成文字稿，再生成一份完整的中文《视频内容整理》Word 文档：封面、可点击目录、分节详解、表格、完整口播稿。全程不上传音频。
+
+支持本地文件，以及 **B 站、YouTube、抖音** 分享链接：B 站/YouTube 用 `yt-dlp`，抖音用 `browser-use` 读取播放器原声（带 Referer 下载）。
+
+### 特性
 
 - **来源覆盖**：本地文件；B 站 / YouTube（`yt-dlp` 下载音频 + 元数据）；抖音（`browser-use` 打开视频页，读取播放器 `music.playUrl` 原声，`curl` 带 Referer 下载）。
 - **本地转写**：faster-whisper `large-v3`，支持 NVIDIA GPU（CUDA）与 CPU 降级。
+- **多语种**：`large-v3` 是多语种模型（99 种语言），不是英文专用的 `.en` 版本；中文、英文、中英混说都支持。
 - **口播稿不切碎**：默认按停顿 / 时长把细碎识别段合并成 20–30 秒的段落，并补句读标点；SRT 仍保留逐句。
 - **参考稿版式**：深蓝封面、青绿标题、表头 `#1B6B7A`、隔行 `#EDF3F5`、页眉页脚、目录罗马页码 / 正文阿拉伯页码。
-- **目录打开即用**：生成时把条目和页码写死，并插入分页符锁定分页；目录条目是内部超链接，Word / WPS 中 **Ctrl + 鼠标左键** 跳转。
+- **目录打开即用**：生成时把条目和页码写死，并插入分页符锁定分页；目录条目是内部超链接，Word / WPS 中 **Ctrl + 鼠标左键** 跳转（macOS 用 Cmd + 点击）。
 - **内容与样式分离**：正文、分节、表格、口播稿由 `content.json` 驱动；版式由脚本锁定，换内容不需要改样式。
 - **自检**：生成结束打印 `toc=N pagebreaks=M links=N`，正常情况下 `links == toc`。
 
----
-
-## 支持的来源
+### 支持的来源
 
 | 来源 | 取音频 | 元数据 |
 |---|---|---|
@@ -37,9 +259,7 @@
 
 > 平台接口和反爬策略会变化；本项目只提供本地处理工具，请只处理你拥有版权或已获授权的内容。
 
----
-
-## 目录结构
+### 目录结构
 
 ```text
 video-content-doc/
@@ -55,9 +275,7 @@ video-content-doc/
 └─ README.md
 ```
 
----
-
-## 环境要求
+### 环境要求
 
 | 项 | 要求 |
 |---|---|
@@ -69,9 +287,7 @@ video-content-doc/
 | yt-dlp | 可选，下载 B 站 / YouTube 音频与元数据 |
 | browser-use | 可选，抖音读取播放器原声（agent skill，不在本仓库内） |
 
----
-
-## 安装
+### 安装
 
 ```bash
 git clone https://github.com/baofengweilan/video-content-doc.git
@@ -90,6 +306,7 @@ cp config.example.json config.json
 
 - `device`: `cuda` 或 `cpu`
 - `compute_type`: `float16`（GPU）、`int8_float16`（显存紧张）、`int8`（CPU）
+- `language`: `zh`、`en`，留空则自动检测
 - `hf_home`: 模型缓存目录，留空则用 `~/.cache/huggingface`
 - `gpu_dll_dirs`: Windows 下 CUDA/cuDNN DLL 所在目录（Linux/macOS 留空）
 
@@ -108,13 +325,11 @@ export HF_ENDPOINT=https://hf-mirror.com
 $env:HF_ENDPOINT = 'https://hf-mirror.com'
 ```
 
----
+### 快速开始
 
-## 快速开始
+#### 1. 取音频（链接来源，可选）
 
-### 1. 取音频（链接来源，可选）
-
-本地文件可跳过这一步，直接把文件传给 `stt.py`。
+本地文件可跳过这一步。
 
 **B 站 / YouTube：**
 
@@ -137,18 +352,16 @@ curl.exe -L --fail -A "<浏览器 UA>" \
   -o "<workdir>/audio.mp3" "<audio_url>"
 ```
 
-下载后先用 `ffprobe` 确认有 `codec_type=audio`。完整细节见 `skills/speech-to-text/SKILL.md`。
+下载后先用 `ffprobe` 确认有 `codec_type=audio`。
 
-### 2. 转写
+#### 2. 转写
 
 ```bash
-python skills/speech-to-text/stt.py <workdir>/video.mp4
+python skills/speech-to-text/stt.py <workdir>/audio.m4a --language zh
 ```
 
-默认输出 `<workdir>/video.txt`（按段落合并、带 `[MM:SS]` 时间戳）。
+默认输出 `<workdir>/audio.txt`（按段落合并、带 `[MM:SS]` 时间戳）。
 需要逐句原文：加 `--raw`。需要字幕：`--format srt`。
-
-常用参数：
 
 ```bash
 python skills/speech-to-text/stt.py in.mp4 \
@@ -157,7 +370,7 @@ python skills/speech-to-text/stt.py in.mp4 \
   --prompt "Cloudflare, Workers, Turnstile"   # 专名提示，慎用
 ```
 
-### 3. 取视频元数据（可选）
+#### 3. 取视频元数据（可选）
 
 B 站 / YouTube：
 
@@ -169,7 +382,7 @@ yt-dlp --skip-download --dump-json '<url>'
 
 抖音：用 `browser-use` 在视频页读取标题、作者、发布时间、点赞/评论数；拿不到的字段就删掉对应行，不要猜。
 
-### 4. 写 `content.json`
+#### 4. 写 `content.json`
 
 参考：
 
@@ -186,7 +399,7 @@ yt-dlp --skip-download --dump-json '<url>'
 
 表格列宽：2 列用 `[3.7, 11.8]`，3 列用 `[3.1, 6.5, 5.9]`（cm，合计 15.5）。
 
-### 5. 生成 Word
+#### 5. 生成 Word
 
 ```bash
 python skills/speech-to-text/make_content_doc.py content.json \
@@ -201,22 +414,28 @@ OK docx -> ...  toc=15  pagebreaks=14  links=15
 
 `links == toc` 表示每条目录都带可点击链接。
 
----
+### 语言支持
 
-## 目录页码与跳转原理
+`faster-whisper` 使用 OpenAI Whisper `large-v3`，这是一个多语种模型（99 种语言）。英文完全支持，中文和中英混说也支持。
+
+- 中文：`--language zh`，或 `config.json` 里 `"language": "zh"`
+- 英文：`--language en`，或 `"language": "en"`
+- 未知 / 混合：`language` 留空（自动检测），或省略 `--language`
+
+纯英文内容用 `large-v3` 没问题；设 `--language en` 可以避免短音频/噪声下的误检测。它不是英文专用的 `.en` 模型。
+
+### 目录页码与跳转原理
 
 1. `make_content_doc.py` 先按版式估算每个块的高度（行高、行宽、表格行高按中文 Word 的文档网格校准）。
 2. 在正文对应位置插入 `w:pageBreakBefore`，让实际分页与估算一致。
 3. 把每个标题写入书签（`_Toc_001`…），目录条目用 `w:hyperlink` 指向书签。
 4. 目录页码直接写成文本，打开即显示，不依赖“更新域”。
 
-Word / WPS 中按住 **Ctrl** 点击目录条目跳转；macOS Word 用 **Cmd + 点击**。
+Word / WPS 中按住 **Ctrl** 点击目录条目跳转；macOS Word 用 **Cmd + 点击**。文档面板中通常直接点击即可。
 
 如果之后手动改了正文内容，请重新生成一次文档，页码才会同步。
 
----
-
-## 已知限制
+### 已知限制
 
 - ASR 的专名/同音字仍可能出错；`stt.py` 的标点是启发式补全，正式发布前建议人工校对。
 - 页码模型按中文 Word 的版式校准；不同 Word/WPS/LibreOffice 版本、字体替换可能带来 1 页以内的偏差。
@@ -224,9 +443,7 @@ Word / WPS 中按住 **Ctrl** 点击目录条目跳转；macOS Word 用 **Cmd + 
 - Windows 上如果出现 `cublas64_12.dll is not found`，把 CUDA/cuDNN 的 DLL 目录写进 `config.json` 的 `gpu_dll_dirs`。
 - `large-v3` 加载约需 3GB 空闲内存；内存不足时先把 `compute_type` 改为 `int8_float16`，或改用 CPU `int8`。
 
----
-
-## 版权与免责声明
+### 版权与免责声明
 
 - 本项目只提供转写与排版工具，不提供任何视频/音频内容。
 - 请只处理你拥有版权或已获授权的内容；**不要公开传播他人视频的全文转写**。

@@ -4,7 +4,7 @@
 
 Give it a Bilibili / YouTube / Douyin / TikTok link, or a local audio/video file. For links, `yt-dlp` downloads the audio (Douyin uses `browser-use` to read the player's original audio); for local files it reads them directly. Transcription runs **locally** with faster-whisper — nothing is uploaded. Output: a Word report with cover, clickable TOC, sections, tables, and the full transcript.
 
-The spoken language is **auto-detected**: the transcript stays in that language, and the document chrome follows — Chinese video → Chinese labels (`目 录`), otherwise English labels (`Contents`). `locale` can still force `zh`/`en` when needed.
+The spoken language is **auto-detected**: the transcript stays in that language, and the document chrome follows the matching locale pack (`zh / en / ja / ko / es / fr / de / ru / pt / it`), falling back to English. `locale` can force a specific pack when needed.
 
 Supported sources: local files, **Bilibili**, **YouTube**, **Douyin**, and **TikTok** — Bilibili/YouTube/TikTok via `yt-dlp` (TikTok is best-effort and may need network access + cookies), Douyin via `browser-use` reading the player's original audio.
 
@@ -18,7 +18,7 @@ Supported sources: local files, **Bilibili**, **YouTube**, **Douyin**, and **Tik
 
 - **Source coverage**: local files; Bilibili/YouTube/TikTok (`yt-dlp` for audio + metadata; TikTok is best-effort and may need cookies); Douyin (`browser-use` opens the video page, reads `music.playUrl`, downloads with a `Referer` header).
 - **Local ASR**: faster-whisper `large-v3`, CUDA on NVIDIA GPUs, CPU fallback.
-- **Multilingual ASR, bilingual chrome**: `large-v3` is the multilingual checkpoint (99 languages), not the English-only `.en` model. Chinese, English, and mixed Chinese/English speech are supported; `locale: zh|en` switches the TOC title and cover footer.
+- **Multilingual ASR, locale packs**: `large-v3` supports 99 languages. Document chrome ships packs for `en / zh / ja / ko / es / fr / de / ru / pt / it`; missing languages fall back to English. Add a pack in `locales.json` to extend, no code change.
 - **One-command pipeline**: `make_report.py '<url-or-path>'` downloads/reads the media, transcribes, and renders a baseline DOCX in one run; pass `--content` for the richer analysis report.
 - **Readable transcript**: tiny ASR segments are merged into 20–30 s paragraphs with punctuation; SRT keeps sentence-level timing.
 - **Styled DOCX**: dark cover, teal headings, table header `#1B6B7A`, alternating rows `#EDF3F5`, headers/footers, Roman page numbers for the TOC and Arabic for the body.
@@ -71,6 +71,7 @@ video-content-doc/
 │  ├─ make_content_doc.py      # content.json → styled docx
 │  ├─ make_report.py           # one command: URL/local file → docx
 │  ├─ config.example.json      # copy to config.json
+│  ├─ locales.json             # document chrome packs (en/zh/ja/ko/es/fr/de/ru/pt/it)
 │  └─ templates/example_content.json
 ├─ examples/synthetic_content.json
 ├─ requirements.txt
@@ -222,13 +223,14 @@ OK docx -> ...  toc=15  pagebreaks=14  links=15
 
 **Default: auto-detect.** `language` is empty in `config.example.json`; `stt.py` detects the spoken language and writes it (with probability) to `<output>.lang.json`.
 
-- Chinese video → Chinese transcript, `locale` auto → Chinese document chrome (`目 录`).
-- English video → English transcript, `locale` auto → English document chrome (`Contents`).
-- Other languages → transcript stays in that language; document chrome falls back to English (the template currently ships `zh`/`en` labels; extend `LOCALES` in `make_content_doc.py` for more).
+- Chinese video → Chinese transcript, `locale` auto → `zh` pack (`目 录`).
+- English video → English transcript, `locale` auto → `en` pack (`Contents`).
+- Japanese / Korean / Spanish / French / German / Russian / Portuguese / Italian → matching pack.
+- Any other language → transcript stays in that language; document chrome falls back to English (add a pack in `locales.json` to localize it).
 
 Override only when needed:
 
-- `--language zh|en` forces the ASR language; `--locale zh|en` forces the document chrome.
+- `--language <code>` forces the ASR language; `--locale <code>` forces the document pack.
 - `large-v3` is not the English-only `.en` checkpoint. Explicit `--language en` can help on very short or noisy clips.
 
 The agent workflow reads `<output>.lang.json` and writes the analysis in the same language, so no manual flag is needed end to end.
@@ -265,13 +267,13 @@ If you edit the body manually, regenerate the document so page numbers stay in s
 
 ### 简介
 
-给一段 **B 站 / YouTube / 抖音 / TikTok 链接**，或直接给**本地音视频文件**：链接由 `yt-dlp` 下载音频（抖音走 `browser-use` 读取播放器原声），本地文件直接读取；随后在本机用 faster-whisper 转写，最后生成一份带封面、可点击目录、分节详解、表格、完整口播稿的 Word 整理文档。音频不上传，输出支持中/英双语界面。
+给一段 **B 站 / YouTube / 抖音 / TikTok 链接**，或直接给**本地音视频文件**：链接由 `yt-dlp` 下载音频（抖音走 `browser-use` 读取播放器原声），本地文件直接读取；随后在本机用 faster-whisper 转写，最后生成一份带封面、可点击目录、分节详解、表格、完整口播稿的 Word 整理文档。音频不上传；文档界面自动跟随检测语言（内置中/英/日/韩/西/法/德/俄/葡/意，缺包回退英文）。
 
 ### 特性
 
 - **来源覆盖**：本地文件；B 站 / YouTube / TikTok（`yt-dlp` 下载音频 + 元数据；TikTok 为 best-effort，常需 cookies）；抖音（`browser-use` 打开视频页，读取播放器 `music.playUrl` 原声，`curl` 带 Referer 下载）。
 - **本地转写**：faster-whisper `large-v3`，支持 NVIDIA GPU（CUDA）与 CPU 降级。
-- **多语种 ASR，中英双语界面**：`large-v3` 是多语种模型（99 种语言），不是英文专用的 `.en` 版本；中文、英文、中英混说都支持。`locale: zh|en` 可切换目录标题和封面页脚。
+- **多语种 ASR，locale 语言包**：`large-v3` 支持 99 种语言；文档界面内置 `en / zh / ja / ko / es / fr / de / ru / pt / it` 语言包，缺失语言回退英文。往 `locales.json` 加一组词即可扩展，不用改代码。
 - **一键生成**：`make_report.py '<url-or-path>'` 下载/读取媒体 → 转写 → 直接生成基线 docx；需要完整分析版时传 `--content`。
 - **口播稿不切碎**：默认按停顿 / 时长把细碎识别段合并成 20–30 秒的段落，并补句读标点；SRT 仍保留逐句。
 - **参考稿版式**：深蓝封面、青绿标题、表头 `#1B6B7A`、隔行 `#EDF3F5`、页眉页脚、目录罗马页码 / 正文阿拉伯页码。
@@ -301,7 +303,7 @@ TikTok 走 `yt-dlp` 的通用 extractor。本仓库**没有** TikTok 专用的 `
 python skills/speech-to-text/make_report.py '<url-or-local-path>' -o report.docx
 ```
 
-- **默认自动**：`--language auto` 检测口播语言；`--locale auto` 中文视频用中文界面，其他语言用英文界面。不需要手动传参数。
+- **默认自动**：`--language auto` 检测口播语言；`--locale auto` 匹配对应语言包，缺包回退英文。不需要手动传参数。
 - URL：`yt-dlp` 下载最佳音频 + 元数据（B 站 / YouTube / TikTok；抖音 best-effort）。
 - 本地路径：直接使用；时长用 `ffprobe` 读取。
 - 输出：封面 + 基本信息表 + 完整口播稿，目录仍为静态可点击。
@@ -474,13 +476,12 @@ OK docx -> ...  toc=15  pagebreaks=14  links=15
 
 **默认自动检测**：`config.example.json` 的 `language` 为空；`stt.py` 会把检测到的语言和概率写到 `<输出>.lang.json`。
 
-- 中文视频 → 中文转写，`locale` auto → 中文界面（`目 录`）。
-- 英文视频 → 英文转写，`locale` auto → 英文界面（`Contents`）。
-- 其他语言 → 转写保持该语言；界面回退英文（模板目前只有 `zh`/`en` 文案；可在 `make_content_doc.py` 的 `LOCALES` 里扩展）。
+- 中文 / 英文 / 日文 / 韩文 / 西语 / 法语 / 德语 / 俄语 / 葡语 / 意语 → 匹配对应语言包。
+- 其他语言 → 转写和正文保持该语言；文档界面回退英文（在 `locales.json` 加一组词即可本地化）。
 
 只有需要强制时才传：
 
-- `--language zh|en` 强制转写语言；`--locale zh|en` 强制文档界面。
+- `--language <code>` 强制转写语言；`--locale <code>` 强制文档语言包。
 - `large-v3` 不是英文专用的 `.en` 模型；短音频/噪声大时，显式 `--language en` 可以减少误检测。
 
 代理工作流会读 `<输出>.lang.json`，用同一种语言写分析正文，所以端到端不需要手动传语言参数。

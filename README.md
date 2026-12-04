@@ -85,6 +85,8 @@ video-content-doc/
 │     ├─ example_content.json
 │     └─ example_content_en.json
 ├─ examples/synthetic_content.json
+├─ tests/test_core.py
+├─ .github/workflows/ci.yml
 ├─ requirements.txt
 ├─ LICENSE
 └─ README.md
@@ -258,6 +260,14 @@ Ctrl+Click (Cmd+Click on macOS) a TOC entry in Word/WPS. The in-app document pan
 
 If you edit the body manually, regenerate the document so page numbers stay in sync.
 
+### Tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Covers language voting, the fixes map, English punctuation/spacing, sentence-aware breaks, locale packs, and a full English template build.
+
 ### Limitations
 
 - ASR can still mishear names and homophones; punctuation is heuristic. Proofread before publishing.
@@ -349,6 +359,8 @@ video-content-doc/
 │     ├─ example_content.json
 │     └─ example_content_en.json
 ├─ examples/synthetic_content.json
+├─ tests/test_core.py
+├─ .github/workflows/ci.yml
 ├─ requirements.txt
 ├─ LICENSE
 └─ README.md
@@ -521,6 +533,14 @@ OK docx -> ...  toc=15  pagebreaks=14  links=15
 Word / WPS 中按住 **Ctrl** 点击目录条目跳转；macOS Word 用 **Cmd + 点击**。文档面板中通常直接点击即可。
 
 如果之后手动改了正文内容，请重新生成一次文档，页码才会同步。
+
+### 测试
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+覆盖语言投票、`fixes` 替换、英文标点/空格、句末断段、locale 语言包、英文模板生成。
 
 ### 已知限制
 

@@ -54,6 +54,22 @@ python skills/speech-to-text/make_report.py "<url-or-file>" -o "<out>.docx" --la
 自动完成：yt-dlp 下载（或本地文件）→ stt.py 转写 → 基线 content.json → docx。
 基线稿只含“视频概况 + 完整口播稿”；完整分析版用 `--content content.json`，或按下面的结构写 content.json。
 
+## 语言自动检测（默认）
+
+`stt.py` 默认自动检测口播语言，并把结果写到 `<输出>.lang.json`：
+
+```json
+{"language": "en", "probability": 0.98, "requested": "auto", "votes": {"en": 3}}
+```
+
+生成文档时按检测结果决定正文语言：
+
+- 中文视频 → 正文中文，`content.json` 用 `"locale": "zh"`（目录“目 录”）。
+- 英文视频 → 正文英文，`"locale": "en"`（目录“Contents”）。
+- 其他语言 → 正文保持该语言；模板界面回退英文（需要更多界面语言时扩展 `make_content_doc.py` 的 `LOCALES`）。
+
+`make_report.py` 默认 `--language auto --locale auto`，不需要手动传参；只有强制语言时才用 `--language` / `--locale`。
+
 ## 从抖音等短视频链接取音频（优先路径）
 
 **用户给了分享链接、`modal_id` 或 video_id 时，不要先用搜索引擎搜视频，也不要先折腾 yt-dlp cookie。** 直接按以下路径取源：
@@ -92,7 +108,7 @@ TikTok 常需要网络可达 + 登录 cookies；`yt-dlp --skip-download --dump-j
 
 - `model`: large-v3（多语种，支持中/英）
 - `device` / `compute_type`: cuda / float16
-- `language`: zh / en，留空则自动检测；英文内容用 en
+- `language`: 留空自动检测（默认）；需要强制时填 zh / en
 - `chunk_seconds`: 30（分块转写，避免一次性算整段频谱占大块内存）
 - `vad_filter`: false（VAD 在音乐/静音段易误判，导致漏字）
 - `initial_prompt`: 默认空；需要时再填产品名词表
@@ -118,7 +134,7 @@ TikTok 常需要网络可达 + 登录 cookies；`yt-dlp --skip-download --dump-j
 1. **取元数据**（用于封面和表 1）：
    - B 站 / YouTube：`yt-dlp --skip-download --dump-json '<url>'`，取 `title / uploader / upload_date / duration_string / view_count / like_count / comment_count / tags / description / webpage_url`。
    - 抖音：用 browser-use 在页面读取标题、作者、发布时间、点赞/评论数；拿不到的字段就删掉该行，不要猜。
-2. **写 content.json**：读 `transcript.txt`，按固定结构填写（模板 `templates/example_content.json`，也可 `--example` 打印）。正文是「基于转写稿重新组织」，不是把逐字稿原样贴一遍。`transcript.lines` 要用润色后的版本：按语义合并成 20–30 秒的段落、补全句读标点、校正专名，不要把 stt.py 的原始逐段结果直接贴进去。
+2. **写 content.json**：读 `transcript.txt` 和 `<输出>.lang.json`（检测到的 language/probability），**用同一种语言写正文**；`locale` 设为 `zh`（中文视频）或 `en`（其他语言）。按固定结构填写（模板 `templates/example_content.json`，也可 `--example` 打印）。正文是「基于转写稿重新组织」，不是把逐字稿原样贴一遍。`transcript.lines` 要用润色后的版本：按语义合并成 20–30 秒的段落、补全句读标点、校正专名，不要把 stt.py 的原始逐段结果直接贴进去。
 3. **生成 docx**：`python make_content_doc.py content.json -o "<视频标题>_视频内容整理.docx"`。
 4. **报告产物**：音频、txt/srt、docx 三个路径一并给出。
 

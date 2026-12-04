@@ -8,7 +8,7 @@ The spoken language is **auto-detected**: the transcript stays in that language,
 
 Supported sources: local files, **Bilibili**, **YouTube**, **Douyin**, and **TikTok** — Bilibili/YouTube/TikTok via `yt-dlp` (TikTok is best-effort and may need network access + cookies), Douyin via `browser-use` reading the player's original audio.
 
-> 中文版在下方 · Chinese version below.
+
 
 ---
 

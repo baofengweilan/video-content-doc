@@ -1,6 +1,6 @@
 ---
 name: speech-to-text
-description: 本地离线语音转文字（faster-whisper large-v3，RTX GPU 加速）。用于音视频转写：中文/英文/中英混说、视频口播、会议录音、课程音频，输出带时间戳文字稿或 SRT 字幕，并按固定模板同时生成《视频内容整理》docx（封面、目录、分节详解、表格、完整口播稿）。支持抖音分享链接/视频 ID 直接取原声音频（优先浏览器播放器，不先搜索）；自动处理 GPU 前置检查、CUDA OOM 降级与已知坑（cuBLAS DLL、mkl_malloc、PyAV 兼容）。不用于实时录音。
+description: 本地离线语音转文字（faster-whisper large-v3，RTX GPU 加速）。用于音视频转写：中文/英文/中英混说、视频口播、会议录音、课程音频，输出带时间戳文字稿或 SRT 字幕，并按固定模板同时生成《视频内容整理》docx（封面、目录、分节详解、表格、完整口播稿；locale 可切中/英界面）。make_report.py 支持一条命令从 URL/本地路径直接生成基线 docx。支持抖音分享链接/视频 ID 直接取原声音频（优先浏览器播放器，不先搜索）；自动处理 GPU 前置检查、CUDA OOM 降级与已知坑（cuBLAS DLL、mkl_malloc、PyAV 兼容）。不用于实时录音。
 ---
 
 # 语音转文字（speech-to-text）
@@ -44,6 +44,15 @@ python skills/speech-to-text/make_content_doc.py content.json -o "<workdir>/<视
 # 打印一份可直接改的 content.json 示例
 python skills/speech-to-text/make_content_doc.py --example
 ```
+
+## 一键生成（URL 或本地路径）
+
+```powershell
+python skills/speech-to-text/make_report.py "<url-or-file>" -o "<out>.docx" --language zh --locale zh
+```
+
+自动完成：yt-dlp 下载（或本地文件）→ stt.py 转写 → 基线 content.json → docx。
+基线稿只含“视频概况 + 完整口播稿”；完整分析版用 `--content content.json`，或按下面的结构写 content.json。
 
 ## 从抖音等短视频链接取音频（优先路径）
 
@@ -128,6 +137,7 @@ TikTok 常需要网络可达 + 登录 cookies；`yt-dlp --skip-download --dump-j
 
 ```json
 {
+  "locale": "zh",
   "cover": {"kicker": "...", "title_lines": ["...", "..."], "subtitle": "...",
             "source": "...", "published": "...", "organized": "...",
             "method": "...", "header": "...", "footer_left": "...", "footer_right": "..."},
@@ -146,6 +156,7 @@ TikTok 常需要网络可达 + 登录 cookies；`yt-dlp --skip-download --dump-j
 ```
 
 - `blocks` 支持 `h1 / h2 / p / caption / table / note`，按顺序渲染。
+- `locale`：`zh`（默认）或 `en`，只影响目录标题、封面页脚等界面文案，不影响转写语言。
 - 表格列宽：2 列用 `[3.7, 11.8]`，3 列用 `[3.1, 6.5, 5.9]`（单位 cm，合计 15.5）。
 - `note` 是灰色斜体小字（整理说明、口播稿提示用）。
 - 样式、封面、目录、页眉页脚、页码全部由脚本锁定（深蓝封面 `#162235`、标题 `#175470`、表头 `#1B6B7A`、隔行 `#EDF3F5`、目录罗马页码、正文阿拉伯页码），**不要手改样式**。

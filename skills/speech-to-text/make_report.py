@@ -1,22 +1,20 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""One-command pipeline: URL or local media -> styled DOCX report.
+"""Build the full organized report: URL/local media + content.json -> DOCX.
 
 Usage:
-  python make_report.py <url-or-local-path> [-o out.docx] [--language en]
-                        [--locale en] [--content content.json]
-                        [--cookies-from-browser chrome] [--workdir DIR] [--keep]
+  python make_report.py <url-or-local-path> --content content.json
+                        [-o out.docx] [--language auto] [--locale auto]
+                        [--fixes fixes.json] [--cookies-from-browser chrome]
+                        [--workdir DIR] [--keep]
 
 What it does:
-  1. URL: yt-dlp downloads audio + metadata (Bilibili / YouTube / TikTok / Douyin best-effort).
-     Local path: uses the file directly and reads duration via ffprobe.
-  2. stt.py transcribes locally (faster-whisper).
-  3. Builds a baseline content.json (cover + metadata table + full transcript).
-  4. make_content_doc.py renders the styled DOCX (static TOC, page breaks, hyperlinks).
-
-The baseline report contains the overview and full transcript. For the richer
-"core points / section-by-section" report, pass a prepared content.json with
---content; the agent workflow in SKILL.md produces that structure.
+  1. Loads the full content.json (cover, sections, tables, transcript).
+  2. If transcript lines are missing: URL -> yt-dlp; local file -> used directly;
+     then stt.py transcribes locally.
+  3. Applies optional --fixes (proper-noun / homophone replacements).
+  4. Renders one full DOCX (static TOC, page breaks, hyperlinks). No baseline
+     or short version is generated.
 """
 import argparse
 import datetime
@@ -283,103 +281,17 @@ def apply_fixes(text, fixes):
     return text
 
 
-def build_content(meta, transcript, source, locale, args,
-                  detected=None, detected_prob=None):
-    L = LABELS.get(locale, LABELS["en"])
-    today = datetime.date.today().strftime("%Y-%m-%d")
-    title = (meta.get("title") or "").strip()
-    if not title:
-        title = os.path.splitext(os.path.basename(source))[0]
-    uploader = (meta.get("uploader") or meta.get("channel") or "").strip()
-    duration = meta.get("duration")
-    if not duration and not is_url(source):
-        duration = ffprobe_duration(source)
-    pub = fmt_date(meta.get("upload_date") or "")
-    if not pub and not is_url(source):
-        try:
-            pub = datetime.date.fromtimestamp(os.path.getmtime(source)).strftime("%Y-%m-%d")
-        except Exception:
-            pub = ""
-
-    platform = platform_name(source) if is_url(source) else L["platform_local"]
-    when = fmt_duration(duration, locale)
-    platform_line = platform + ((" · " + when) if when else "")
-
-    stats = []
-    if meta.get("view_count") is not None:
-        stats.append(dict(zh="播放 %s" % meta["view_count"], en="%s views" % meta["view_count"])[locale])
-    if meta.get("like_count") is not None:
-        stats.append(dict(zh="点赞 %s" % meta["like_count"], en="%s likes" % meta["like_count"])[locale])
-    if meta.get("comment_count") is not None:
-        stats.append(dict(zh="评论 %s" % meta["comment_count"], en="%s comments" % meta["comment_count"])[locale])
-
-    rows = [[L["row_title"], title]]
-    if uploader:
-        rows.append([L["row_author"], uploader])
-    else:
-        rows.append([L["row_author"], L["no_author"]])
-    rows.append([L["row_platform"], platform_line])
-    if stats:
-        rows.append([L["row_stats"], "，".join(stats) if locale == "zh" else ", ".join(stats)])
-    rows.append([L["row_link"], source])
-    tags = meta.get("tags") or []
-    if tags:
-        rows.append([L["row_tags"], "、".join(map(str, tags)) if locale == "zh" else ", ".join(map(str, tags))])
-    rows.append([L["row_model"], "faster-whisper large-v3"])
-    if detected:
-        lang_text = detected
-        if detected_prob is not None:
-            lang_text = "%s (%.2f)" % (detected, detected_prob)
-        rows.append([L["row_lang"], lang_text])
-
-    desc = (meta.get("description") or "").strip()
-    blocks = [
-        {"type": "h1", "text": L["h1_overview"]},
-        {"type": "caption", "text": L["cap_meta"]},
-        {"type": "table", "widths_cm": [3.7, 11.8],
-         "header": [L["col_item"], L["col_value"]], "rows": rows},
-    ]
-    if desc:
-        blocks.append({"type": "p", "text": L["desc"].format(desc=desc)})
-    else:
-        blocks.append({"type": "p", "text": L["no_desc"]})
-    blocks += [
-        {"type": "h2", "text": L["h2_note"]},
-        {"type": "p", "text": L["note"]},
-    ]
-
-    spec = {
-        "locale": locale,
-        "cover": {
-            "kicker": L["cover_kicker"],
-            "title_lines": [L["cover_title"]],
-            "subtitle": L["subtitle"].format(title=title),
-            "source": L["source"].format(src=source),
-            "published": L["published"].format(date=pub or today),
-            "organized": L["organized"].format(today=today),
-            "method": L["method"].format(model="large-v3"),
-            "header": L["header"].format(title=title),
-        },
-        "blocks": blocks,
-        "transcript": {
-            "heading": L["h1_transcript"],
-            "note": L["tr_note"],
-            "lines": transcript,
-        },
-    }
-    return spec
-
-
 def main():
     ap = argparse.ArgumentParser(
-        description="One-command: URL or local media -> styled DOCX report")
+        description="Build the full report: URL/local media + content.json -> DOCX")
     ap.add_argument("source", help="视频 URL 或本地音视频路径")
+    ap.add_argument("--content", required=True,
+                    help="完整整理版 content.json（封面/分节/分析/表格；必需）")
     ap.add_argument("-o", "--out", help="输出 docx（默认 <标题>_video_report.docx）")
     ap.add_argument("--language", default="auto",
                     help="ASR 语言：zh / en / auto（默认 auto 自动检测）")
     ap.add_argument("--locale", default="auto",
-                    help="文档界面语言代码（zh/en/ja/ko/es/fr/de/ru/pt/it…）；auto=跟随检测语言")
-    ap.add_argument("--content", help="可选的完整 content.json（增强版报告）")
+                    help="文档界面语言代码；auto=跟随 content.json / 检测语言")
     ap.add_argument("--fixes", help="专名/同音字替换表 JSON（{\"误识别\":\"正确\"}）")
     ap.add_argument("--cookies-from-browser", help="传给 yt-dlp，如 chrome / chrome:Profile 1")
     ap.add_argument("--device", choices=["cuda", "cpu"], help="传给 stt.py")
@@ -394,36 +306,36 @@ def main():
         if not os.path.isfile(src):
             raise SystemExit("文件不存在：" + src)
 
+    with open(args.content, encoding="utf-8") as f:
+        spec = json.load(f)
+    if not spec.get("blocks"):
+        raise SystemExit("content.json 缺少 blocks；完整整理版需要封面/分节/分析/表格。")
+
+    fixes = {}
+    if args.fixes:
+        with open(args.fixes, encoding="utf-8") as f:
+            fixes = json.load(f)
+
     workdir = args.workdir or tempfile.mkdtemp(prefix="video-report-")
     os.makedirs(workdir, exist_ok=True)
 
     try:
-        if is_url(src):
-            log("[1/3] 下载音频 + 元数据 ...")
-            audio, meta = yt_download(src, workdir, args.cookies_from_browser)
-        else:
-            log("[1/3] 本地文件，跳过下载 ...")
-            audio, meta = src, {"title": os.path.splitext(os.path.basename(src))[0]}
-
-        prepared = None
-        if args.content:
-            with open(args.content, encoding="utf-8") as f:
-                prepared = json.load(f)
-        fixes = {}
-        if args.fixes:
-            with open(args.fixes, encoding="utf-8") as f:
-                fixes = json.load(f)
-
-        transcript_lines = ((prepared or {}).get("transcript") or {}).get("lines") or []
+        transcript_lines = ((spec.get("transcript") or {}).get("lines") or [])
         lang_info = {}
         if not transcript_lines:
+            if is_url(src):
+                log("[1/3] 下载音频 ...")
+                audio, _meta = yt_download(src, workdir, args.cookies_from_browser)
+            else:
+                log("[1/3] 本地文件，跳过下载 ...")
+                audio = src
             log("[2/3] 本地转写 ...")
             txt = transcribe(audio, workdir, args)
             transcript_lines = parse_transcript(txt)
             lang_info = read_language(txt)
             log("      段落数：%d" % len(transcript_lines))
         else:
-            log("[2/3] content.json 已含口播稿，跳过转写")
+            log("[1/3] content.json 已含口播稿，跳过下载/转写")
 
         if fixes:
             for item in transcript_lines:
@@ -434,8 +346,8 @@ def main():
         detected_prob = (lang_info or {}).get("probability")
         if args.locale != "auto":
             locale = normalize_locale(args.locale)
-        elif prepared and prepared.get("locale"):
-            locale = normalize_locale(prepared["locale"])
+        elif spec.get("locale"):
+            locale = normalize_locale(spec["locale"])
         elif detected:
             locale = normalize_locale(detected)
         else:
@@ -446,17 +358,12 @@ def main():
             log("      检测语言：%s%s" % (
                 detected, (" (%.2f)" % detected_prob) if detected_prob is not None else ""))
 
-        if prepared:
-            spec = prepared
-            spec.setdefault("locale", locale)
-            tr = spec.setdefault("transcript", {})
-            if not tr.get("lines"):
-                tr["lines"] = transcript_lines
-                tr.setdefault("heading", LABELS[locale]["h1_transcript"])
-                tr.setdefault("note", LABELS[locale]["tr_note"])
-        else:
-            spec = build_content(meta, transcript_lines, src, locale, args,
-                                 detected, detected_prob)
+        spec.setdefault("locale", locale)
+        tr = spec.setdefault("transcript", {})
+        if not tr.get("lines"):
+            tr["lines"] = transcript_lines
+        tr.setdefault("heading", LABELS[locale]["h1_transcript"])
+        tr.setdefault("note", LABELS[locale]["tr_note"])
 
         content_path = os.path.join(workdir, "content.json")
         with open(content_path, "w", encoding="utf-8") as f:
@@ -464,8 +371,9 @@ def main():
 
         out = args.out
         if not out:
-            out = safe_title(spec.get("cover", {}).get("subtitle") or
-                             os.path.basename(src)) + "_video_report.docx"
+            cover = spec.get("cover", {})
+            out = safe_title(cover.get("subtitle") or cover.get("title")
+                             or os.path.basename(src)) + "_video_report.docx"
         out = os.path.abspath(out)
 
         log("[3/3] 生成 DOCX ...")

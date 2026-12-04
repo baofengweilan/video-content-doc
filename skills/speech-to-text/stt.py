@@ -101,18 +101,38 @@ def fmt_ts(seconds, sep=","):
     return "%02d:%02d:%02d%s%03d" % (h, m, s, sep, ms)
 
 
+def _is_cjk_text(text):
+    if not text:
+        return False
+    cjk = sum(1 for ch in text if '\u4e00' <= ch <= '\u9fff')
+    return cjk > len(text) * 0.2
+
+
+def _ends_sentence(text):
+    t = (text or '').rstrip()
+    return bool(t) and t[-1] in '.!?。！？'
+
+
 def _join_text(a, b, gap=0.0):
-    """按停顿补标点：长停顿句号、短停顿逗号，再拼接下一段。"""
+    """按停顿补标点；中文用。，英文用. , 并补空格。"""
+    if not a:
+        return b
+    if not b:
+        return a
+    cjk = _is_cjk_text(a)
     punct = ""
-    if a and a[-1] not in "，。！？；：、,.!?;:":
+    if a[-1] not in "，。！？；：、,.!?;:":
         if gap >= 0.8:
-            punct = "。"
+            punct = "。" if cjk else "."
         elif gap >= 0.2:
-            punct = "，"
+            punct = "，" if cjk else ","
     if punct:
-        sep = " " if (b and b[0].isascii() and b[0].isalnum()) else ""
-        return a + punct + sep + b
-    if (a and b and a[-1].isascii() and a[-1].isalnum()
+        if punct in ".!?;:," and not b[0].isspace():
+            return a + punct + " " + b
+        return a + punct + b
+    if a[-1] in ".!?;:,":
+        return a + ("" if b[0].isspace() else " ") + b
+    if (a[-1].isascii() and a[-1].isalnum()
             and b[0].isascii() and b[0].isalnum()):
         return a + " " + b
     return a + b
@@ -132,11 +152,11 @@ def _add_commas(text):
 
 
 def _end_punct(text):
-    if text and text[-1] not in "，。！？；：、,.!?;:":
-        if text[-1] in "吗呢啊吧么":
-            return text + "？"
-        return text + "。"
-    return text
+    if not text:
+        return text
+    if text[-1] in "，。！？；：、,.!?;:":
+        return text
+    return text + ("。" if _is_cjk_text(text) else ".")
 
 
 def pick_language(votes, probs):
@@ -166,8 +186,9 @@ def merge_segments(lines, max_chars=160, max_seconds=25.0, max_gap=1.0):
             cur = [start, end, text]
             continue
         gap = start - cur[1]
+        sentence_break = len(cur[2]) >= 80 and _ends_sentence(cur[2])
         if (gap >= max_gap or (end - cur[0]) > max_seconds
-                or len(cur[2]) + len(text) > max_chars):
+                or len(cur[2]) + len(text) > max_chars or sentence_break):
             cur[2] = _end_punct(_add_commas(cur[2]))
             paras.append(tuple(cur))
             cur = [start, end, text]

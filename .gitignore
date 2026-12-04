@@ -1,0 +1,23 @@
+# local config (contains machine-specific paths)
+config.json
+
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# media & generated outputs
+media/
+*.m4a
+*.mp3
+*.wav
+*.mp4
+*.mkv
+*.srt
+*.docx
+
+# OS
+.DS_Store
+Thumbs.db

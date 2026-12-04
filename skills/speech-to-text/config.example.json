@@ -1,0 +1,12 @@
+{
+  "model": "large-v3",
+  "device": "cuda",
+  "compute_type": "float16",
+  "language": "zh",
+  "beam_size": 5,
+  "chunk_seconds": 30,
+  "vad_filter": false,
+  "initial_prompt": "",
+  "gpu_dll_dirs": [],
+  "hf_home": ""
+}

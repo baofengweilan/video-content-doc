@@ -276,6 +276,13 @@ def normalize_locale(code):
     return str(code).lower().replace("_", "-").split("-")[0].strip()
 
 
+def apply_fixes(text, fixes):
+    for src, dst in (fixes or {}).items():
+        if src:
+            text = text.replace(src, dst)
+    return text
+
+
 def build_content(meta, transcript, source, locale, args,
                   detected=None, detected_prob=None):
     L = LABELS.get(locale, LABELS["en"])
@@ -373,6 +380,7 @@ def main():
     ap.add_argument("--locale", default="auto",
                     help="文档界面语言代码（zh/en/ja/ko/es/fr/de/ru/pt/it…）；auto=跟随检测语言")
     ap.add_argument("--content", help="可选的完整 content.json（增强版报告）")
+    ap.add_argument("--fixes", help="专名/同音字替换表 JSON（{\"误识别\":\"正确\"}）")
     ap.add_argument("--cookies-from-browser", help="传给 yt-dlp，如 chrome / chrome:Profile 1")
     ap.add_argument("--device", choices=["cuda", "cpu"], help="传给 stt.py")
     ap.add_argument("--compute-type", help="传给 stt.py，如 int8_float16")
@@ -401,6 +409,10 @@ def main():
         if args.content:
             with open(args.content, encoding="utf-8") as f:
                 prepared = json.load(f)
+        fixes = {}
+        if args.fixes:
+            with open(args.fixes, encoding="utf-8") as f:
+                fixes = json.load(f)
 
         transcript_lines = ((prepared or {}).get("transcript") or {}).get("lines") or []
         lang_info = {}
@@ -412,6 +424,11 @@ def main():
             log("      段落数：%d" % len(transcript_lines))
         else:
             log("[2/3] content.json 已含口播稿，跳过转写")
+
+        if fixes:
+            for item in transcript_lines:
+                if isinstance(item, dict) and item.get("text"):
+                    item["text"] = apply_fixes(item["text"], fixes)
 
         detected = (lang_info or {}).get("language") or ""
         detected_prob = (lang_info or {}).get("probability")

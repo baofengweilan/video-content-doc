@@ -1,0 +1,65 @@
+{
+  "locale": "en",
+  "cover": {
+    "kicker": "DEMO PROJECT",
+    "title_lines": ["Video Content Report", "Demo"],
+    "subtitle": "Video content report for \"Example Video: from audio to a structured DOCX\" (fictional sample)",
+    "source": "Source: example file (demo.mp3), 3:00",
+    "published": "Published: 2026-01-01",
+    "organized": "Generated: 2026-01-02",
+    "method": "Method: local ASR (faster-whisper large-v3, auto-detected English), reviewed",
+    "header": "Demo Project · Video Content Report",
+    "footer_left": "Video Content Report",
+    "footer_right": "2026.01"
+  },
+  "blocks": [
+    {"type": "h1", "text": "1. Video Overview"},
+    {"type": "caption", "text": "Table 1. Video metadata"},
+    {"type": "table", "widths_cm": [3.7, 11.8], "header": ["Item", "Value"], "rows": [
+      ["Title", "Example Video: from audio to a structured DOCX (fictional)"],
+      ["Source", "Example file (demo.mp3), 3:00"],
+      ["Language", "English (auto-detected)"],
+      ["ASR", "faster-whisper large-v3 (local)"],
+      ["Topic", "Local ASR + styled DOCX generation"],
+      ["Status", "Fictional demo; no real product claims"]
+    ]},
+    {"type": "p", "text": "This is a fictional sample used to demonstrate the English report structure. The transcript is invented; no real video, product, or person is described."},
+    {"type": "h2", "text": "1.1 About this document"},
+    {"type": "p", "text": "Language is auto-detected. The transcript is lightly punctuated and merged into paragraphs; proper nouns can be normalized with a fixes.json map. The document uses the English locale pack (Contents, Video Content Report)."},
+
+    {"type": "h1", "text": "2. Core Takeaways"},
+    {"type": "p", "text": "The pipeline has two stages: local ASR turns audio into a transcript, then a content.json turns that transcript into a styled DOCX. Keeping the two stages separate lets the same transcript produce different report structures."},
+    {"type": "p", "text": "The document is designed for reading, not for mirroring the timeline: paragraphs are merged, punctuation is filled in, and section headings carry timestamps only where they help navigation."},
+    {"type": "p", "text": "The generator also handles the mechanical parts: cover, static TOC with page numbers, page breaks, clickable bookmarks, tables, and headers/footers."},
+
+    {"type": "h1", "text": "3. Section-by-Section"},
+    {"type": "h2", "text": "3.1 Local transcription (00:10)"},
+    {"type": "p", "text": "The audio is transcribed on the machine with faster-whisper. Language can be forced, or left on auto; the detected language is written to a .lang.json sidecar so downstream steps do not need a manual flag."},
+    {"type": "h2", "text": "3.2 Report generation (00:50)"},
+    {"type": "p", "text": "A content.json describes the cover, sections, tables, and transcript. The generator computes page numbers, inserts page breaks to lock them, and writes a static TOC whose entries link to heading bookmarks."},
+    {"type": "caption", "text": "Table 2. Demo flow"},
+    {"type": "table", "widths_cm": [3.1, 6.5, 5.9], "header": ["Stage", "What happens", "Output"], "rows": [
+      ["ASR", "Audio → transcript, language auto-detected", "txt / srt + .lang.json"],
+      ["Authoring", "Transcript → content.json with sections and tables", "content.json"],
+      ["Render", "content.json → styled DOCX with TOC and bookmarks", "docx"]
+    ]},
+
+    {"type": "h1", "text": "4. What the Video Does Not Say"},
+    {"type": "p", "text": "This sample is fictional, so there are no product claims to verify. In a real report, use this section for open questions: release dates, hardware requirements, supported languages, accuracy, and anything the video demonstrates but does not measure."},
+    {"type": "p", "text": "ASR can mishear names. Build a fixes.json map from the title, description, and known product names, then pass it with --fixes; proofread the transcript before publishing."}
+  ],
+  "transcript": {
+    "heading": "5. Full Transcript",
+    "note": "Fictional sample transcript; brackets mark the paragraph start time. Language auto-detected as English; lightly punctuated and merged into paragraphs.",
+    "lines": [
+      {"time": "00:00", "text": "This is a fictional example of an English transcript."},
+      {"time": "00:12", "text": "The first stage turns audio into text on the local machine."},
+      {"time": "00:28", "text": "The second stage turns that text into a structured Word report."},
+      {"time": "00:45", "text": "The report has a cover, a clickable table of contents, tables, and a full transcript."},
+      {"time": "01:05", "text": "Page numbers are written at build time, so no field update is needed."},
+      {"time": "01:25", "text": "A fixes map can normalize product names that the ASR misheard."},
+      {"time": "01:45", "text": "All names and claims in this sample are fictional."},
+      {"time": "02:10", "text": "That is the end of the fictional demo."}
+    ]
+  }
+}

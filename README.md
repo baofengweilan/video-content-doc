@@ -4,7 +4,7 @@
 
 Give it a Bilibili / YouTube / Douyin / TikTok link, or a local audio/video file. For links, `yt-dlp` downloads the audio (Douyin uses `browser-use` to read the player's original audio); for local files it reads them directly. Transcription runs **locally** with faster-whisper — nothing is uploaded. Output: a Word report with cover, clickable TOC, sections, tables, and the full transcript.
 
-The document chrome (TOC title, cover footer, default section labels) supports **Chinese or English** via `locale: "zh" | "en"`; the transcript itself can be Chinese, English, or mixed speech.
+The spoken language is **auto-detected**: the transcript stays in that language, and the document chrome follows — Chinese video → Chinese labels (`目 录`), otherwise English labels (`Contents`). `locale` can still force `zh`/`en` when needed.
 
 Supported sources: local files, **Bilibili**, **YouTube**, **Douyin**, and **TikTok** — Bilibili/YouTube/TikTok via `yt-dlp` (TikTok is best-effort and may need network access + cookies), Douyin via `browser-use` reading the player's original audio.
 
@@ -47,16 +47,18 @@ TikTok goes through the generic `yt-dlp` extractor. This repo does **not** inclu
 Give it a URL or a local path; it does download → ASR → DOCX in one run:
 
 ```bash
-python skills/speech-to-text/make_report.py '<url-or-local-path>' -o report.docx --language en --locale en
+python skills/speech-to-text/make_report.py '<url-or-local-path>' -o report.docx
 ```
 
+- **Defaults**: `--language auto` detects the spoken language; `--locale auto` uses Chinese labels for a Chinese video and English labels otherwise. No flags needed.
 - URL: `yt-dlp` downloads the best audio and metadata (Bilibili / YouTube / TikTok; Douyin best-effort).
 - Local path: used directly; duration via `ffprobe`.
 - Output: cover + metadata table + full transcript, with the same static/clickable TOC.
 - This baseline does **not** invent analysis sections. For the fuller “core arguments / section-by-section” report, pass a prepared `content.json` with `--content`, or let the agent workflow in `SKILL.md` build it.
+- Force a language only when needed: `--language en --locale en`.
 
 ```bash
-python skills/speech-to-text/make_report.py '<url>' --content report.json -o report.docx --locale en
+python skills/speech-to-text/make_report.py '<url>' --content report.json -o report.docx
 ```
 
 ### Repo layout
@@ -218,13 +220,18 @@ OK docx -> ...  toc=15  pagebreaks=14  links=15
 
 `faster-whisper` uses OpenAI Whisper `large-v3`, a multilingual model trained on 99 languages. English is fully supported, as are Chinese and mixed Chinese/English speech.
 
-- Chinese: `--language zh`, or `"language": "zh"` in `config.json`
-- English: `--language en`, or `"language": "en"`
-- Unknown / mixed: leave `language` empty (auto-detect), or omit `--language`
+**Default: auto-detect.** `language` is empty in `config.example.json`; `stt.py` detects the spoken language and writes it (with probability) to `<output>.lang.json`.
 
-For pure English, `large-v3` works well; setting `--language en` avoids misdetection on short or noisy clips. It is not the English-only `.en` checkpoint.
+- Chinese video → Chinese transcript, `locale` auto → Chinese document chrome (`目 录`).
+- English video → English transcript, `locale` auto → English document chrome (`Contents`).
+- Other languages → transcript stays in that language; document chrome falls back to English (the template currently ships `zh`/`en` labels; extend `LOCALES` in `make_content_doc.py` for more).
 
-`locale` controls the document chrome, not the ASR: `zh` → “目 录 / 视频内容整理文档”, `en` → “Contents / Video Content Report”. Set it in `content.json` or with `make_report.py --locale en`.
+Override only when needed:
+
+- `--language zh|en` forces the ASR language; `--locale zh|en` forces the document chrome.
+- `large-v3` is not the English-only `.en` checkpoint. Explicit `--language en` can help on very short or noisy clips.
+
+The agent workflow reads `<output>.lang.json` and writes the analysis in the same language, so no manual flag is needed end to end.
 
 ### TOC and page numbers
 
@@ -291,16 +298,18 @@ TikTok 走 `yt-dlp` 的通用 extractor。本仓库**没有** TikTok 专用的 `
 ### 一键生成（URL 或本地路径）
 
 ```bash
-python skills/speech-to-text/make_report.py '<url-or-local-path>' -o report.docx --language zh --locale zh
+python skills/speech-to-text/make_report.py '<url-or-local-path>' -o report.docx
 ```
 
+- **默认自动**：`--language auto` 检测口播语言；`--locale auto` 中文视频用中文界面，其他语言用英文界面。不需要手动传参数。
 - URL：`yt-dlp` 下载最佳音频 + 元数据（B 站 / YouTube / TikTok；抖音 best-effort）。
 - 本地路径：直接使用；时长用 `ffprobe` 读取。
 - 输出：封面 + 基本信息表 + 完整口播稿，目录仍为静态可点击。
 - 这是**基线稿**，不会编造“核心论点 / 逐节详解”等分析章节；需要完整版时，传入准备好的 `content.json`，或让 `SKILL.md` 里的代理工作流补充。
+- 只有需要强制语言时才加 `--language en --locale en` 这类参数。
 
 ```bash
-python skills/speech-to-text/make_report.py '<url>' --content report.json -o report.docx --locale zh
+python skills/speech-to-text/make_report.py '<url>' --content report.json -o report.docx
 ```
 
 ### 目录结构
@@ -463,13 +472,18 @@ OK docx -> ...  toc=15  pagebreaks=14  links=15
 
 `faster-whisper` 使用 OpenAI Whisper `large-v3`，这是一个多语种模型（99 种语言）。英文完全支持，中文和中英混说也支持。
 
-- 中文：`--language zh`，或 `config.json` 里 `"language": "zh"`
-- 英文：`--language en`，或 `"language": "en"`
-- 未知 / 混合：`language` 留空（自动检测），或省略 `--language`
+**默认自动检测**：`config.example.json` 的 `language` 为空；`stt.py` 会把检测到的语言和概率写到 `<输出>.lang.json`。
 
-纯英文内容用 `large-v3` 没问题；设 `--language en` 可以避免短音频/噪声下的误检测。它不是英文专用的 `.en` 模型。
+- 中文视频 → 中文转写，`locale` auto → 中文界面（`目 录`）。
+- 英文视频 → 英文转写，`locale` auto → 英文界面（`Contents`）。
+- 其他语言 → 转写保持该语言；界面回退英文（模板目前只有 `zh`/`en` 文案；可在 `make_content_doc.py` 的 `LOCALES` 里扩展）。
 
-`locale` 只控制文档界面，不影响转写：`zh` → “目 录 / 视频内容整理文档”，`en` → “Contents / Video Content Report”。可以在 `content.json` 里设，或 `make_report.py --locale en`。
+只有需要强制时才传：
+
+- `--language zh|en` 强制转写语言；`--locale zh|en` 强制文档界面。
+- `large-v3` 不是英文专用的 `.en` 模型；短音频/噪声大时，显式 `--language en` 可以减少误检测。
+
+代理工作流会读 `<输出>.lang.json`，用同一种语言写分析正文，所以端到端不需要手动传语言参数。
 
 ### 目录页码与跳转原理
 

@@ -53,6 +53,7 @@ LABELS = {
         "row_link": "链接 / 路径",
         "row_tags": "标签",
         "row_model": "转写模型",
+        "row_lang": "转写语言",
         "desc": "视频官方简介原文：{desc}",
         "no_desc": "（没有可用的官方简介）",
         "h2_note": "1.1 整理说明（请先读）",
@@ -85,6 +86,7 @@ LABELS = {
         "row_link": "URL / path",
         "row_tags": "Tags",
         "row_model": "ASR model",
+        "row_lang": "ASR language",
         "desc": "Official description: {desc}",
         "no_desc": "(no official description available)",
         "h2_note": "1.1 About this document",
@@ -234,7 +236,26 @@ def parse_transcript(path):
     return lines
 
 
-def build_content(meta, transcript, source, locale, args):
+def read_language(txt_path):
+    p = os.path.splitext(txt_path)[0] + ".lang.json"
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def guess_locale_from_text(lines):
+    """没有 ASR 语言信息时，用 CJK 比例粗略判断 zh/en。"""
+    sample = " ".join(str(x.get("text", "")) for x in (lines or [])[:30])
+    if not sample:
+        return "en"
+    cjk = sum(1 for ch in sample if "\u4e00" <= ch <= "\u9fff")
+    return "zh" if cjk > len(sample) * 0.15 else "en"
+
+
+def build_content(meta, transcript, source, locale, args,
+                  detected=None, detected_prob=None):
     L = LABELS[locale]
     today = datetime.date.today().strftime("%Y-%m-%d")
     title = (meta.get("title") or "").strip()
@@ -276,6 +297,11 @@ def build_content(meta, transcript, source, locale, args):
     if tags:
         rows.append([L["row_tags"], "、".join(map(str, tags)) if locale == "zh" else ", ".join(map(str, tags))])
     rows.append([L["row_model"], "faster-whisper large-v3"])
+    if detected:
+        lang_text = detected
+        if detected_prob is not None:
+            lang_text = "%s (%.2f)" % (detected, detected_prob)
+        rows.append([L["row_lang"], lang_text])
 
     desc = (meta.get("description") or "").strip()
     blocks = [
@@ -320,9 +346,10 @@ def main():
         description="One-command: URL or local media -> styled DOCX report")
     ap.add_argument("source", help="视频 URL 或本地音视频路径")
     ap.add_argument("-o", "--out", help="输出 docx（默认 <标题>_video_report.docx）")
-    ap.add_argument("--language", help="ASR 语言：zh / en；留空用 config")
-    ap.add_argument("--locale", choices=["zh", "en"], default="zh",
-                    help="文档界面语言（目录/页脚等），默认 zh")
+    ap.add_argument("--language", default="auto",
+                    help="ASR 语言：zh / en / auto（默认 auto 自动检测）")
+    ap.add_argument("--locale", choices=["auto", "zh", "en"], default="auto",
+                    help="文档界面语言；默认 auto：中文视频→zh，其他→en")
     ap.add_argument("--content", help="可选的完整 content.json（增强版报告）")
     ap.add_argument("--cookies-from-browser", help="传给 yt-dlp，如 chrome / chrome:Profile 1")
     ap.add_argument("--device", choices=["cuda", "cpu"], help="传给 stt.py")
@@ -354,24 +381,41 @@ def main():
                 prepared = json.load(f)
 
         transcript_lines = ((prepared or {}).get("transcript") or {}).get("lines") or []
+        lang_info = {}
         if not transcript_lines:
             log("[2/3] 本地转写 ...")
             txt = transcribe(audio, workdir, args)
             transcript_lines = parse_transcript(txt)
+            lang_info = read_language(txt)
             log("      段落数：%d" % len(transcript_lines))
         else:
             log("[2/3] content.json 已含口播稿，跳过转写")
 
+        detected = (lang_info or {}).get("language") or ""
+        detected_prob = (lang_info or {}).get("probability")
+        if args.locale != "auto":
+            locale = args.locale
+        elif prepared and prepared.get("locale"):
+            locale = prepared["locale"]
+        elif detected:
+            locale = "zh" if str(detected).lower().startswith("zh") else "en"
+        else:
+            locale = guess_locale_from_text(transcript_lines)
+        if detected:
+            log("      检测语言：%s%s" % (
+                detected, (" (%.2f)" % detected_prob) if detected_prob is not None else ""))
+
         if prepared:
             spec = prepared
-            spec.setdefault("locale", args.locale)
+            spec.setdefault("locale", locale)
             tr = spec.setdefault("transcript", {})
             if not tr.get("lines"):
                 tr["lines"] = transcript_lines
-                tr.setdefault("heading", LABELS[args.locale]["h1_transcript"])
-                tr.setdefault("note", LABELS[args.locale]["tr_note"])
+                tr.setdefault("heading", LABELS[locale]["h1_transcript"])
+                tr.setdefault("note", LABELS[locale]["tr_note"])
         else:
-            spec = build_content(meta, transcript_lines, src, args.locale, args)
+            spec = build_content(meta, transcript_lines, src, locale, args,
+                                 detected, detected_prob)
 
         content_path = os.path.join(workdir, "content.json")
         with open(content_path, "w", encoding="utf-8") as f:

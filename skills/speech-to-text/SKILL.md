@@ -1,6 +1,6 @@
 ---
 name: speech-to-text
-description: 本地离线语音转文字（faster-whisper large-v3，RTX GPU 加速）。用于音视频转写：中文/英文/中英混说、视频口播、会议录音、课程音频，输出带时间戳文字稿或 SRT 字幕，并按固定模板同时生成《视频内容整理》docx（封面、目录、分节详解、表格、完整口播稿；locales.json 多语言界面包）。make_report.py 支持一条命令从 URL/本地路径直接生成基线 docx，并自动检测口播语言。支持抖音分享链接/视频 ID 直接取原声音频（优先浏览器播放器，不先搜索）；自动处理 GPU 前置检查、CUDA OOM 降级与已知坑（cuBLAS DLL、mkl_malloc、PyAV 兼容）。不用于实时录音。
+description: 本地离线语音转文字（faster-whisper large-v3，RTX GPU 加速）。用于音视频转写：中文/英文/中英混说、视频口播、会议录音、课程音频，输出带时间戳文字稿或 SRT 字幕，并按固定模板同时生成《视频内容整理》docx（封面、目录、分节详解、表格、完整口播稿；locales.json 多语言界面包）。make_report.py 支持从 URL/本地路径 + 完整 content.json 生成完整整理版 docx，并自动检测口播语言。支持抖音分享链接/视频 ID 直接取原声音频（优先浏览器播放器，不先搜索）；自动处理 GPU 前置检查、CUDA OOM 降级与已知坑（cuBLAS DLL、mkl_malloc、PyAV 兼容）。不用于实时录音。
 ---
 
 # 语音转文字（speech-to-text）
@@ -45,14 +45,14 @@ python skills/speech-to-text/make_content_doc.py content.json -o "<workdir>/<视
 python skills/speech-to-text/make_content_doc.py --example
 ```
 
-## 一键生成（URL 或本地路径）
+## 完整整理版生成（URL 或本地路径 + content.json）
 
 ```powershell
-python skills/speech-to-text/make_report.py "<url-or-file>" -o "<out>.docx" --language zh --locale zh
+python skills/speech-to-text/make_report.py "<url-or-file>" --content content.json -o "<out>.docx"
 ```
 
-自动完成：yt-dlp 下载（或本地文件）→ stt.py 转写 → 基线 content.json → docx。
-基线稿只含“视频概况 + 完整口播稿”；完整分析版用 `--content content.json`，或按下面的结构写 content.json。
+流程：yt-dlp 下载（或本地文件）→ stt.py 转写 → 代理写完整 content.json → 一份 docx。
+**只交付完整整理版**（概况 / 核心论点 / 逐节详解 / 表格 / 全文稿），不要额外生成基线稿或简版。
 
 ## 语言自动检测（默认）
 
@@ -134,7 +134,7 @@ TikTok 常需要网络可达 + 登录 cookies；`yt-dlp --skip-download --dump-j
    - B 站 / YouTube：`yt-dlp --skip-download --dump-json '<url>'`，取 `title / uploader / upload_date / duration_string / view_count / like_count / comment_count / tags / description / webpage_url`。
    - 抖音：用 browser-use 在页面读取标题、作者、发布时间、点赞/评论数；拿不到的字段就删掉该行，不要猜。
 2. **写 content.json**：读 `transcript.txt` 和 `<输出>.lang.json`（检测到的 language/probability），**用同一种语言写正文**；`locale` 用检测语言对应的语言包代码（`en / zh / ja / ko / es / fr / de / ru / pt / it`，缺包回退 `en`）。按固定结构填写（模板 `templates/example_content.json`；英文结构见 `templates/example_content_en.json`）。正文是「基于转写稿重新组织」，不是把逐字稿原样贴一遍。`transcript.lines` 要用润色后的版本：按语义合并成 20–30 秒的段落、补全句读标点、校正专名，不要把 stt.py 的原始逐段结果直接贴进去。
-3. **生成 docx**：`python make_content_doc.py content.json -o "<视频标题>_视频内容整理.docx"`。
+3. **生成 docx**：`python make_content_doc.py content.json -o "<视频标题>_视频内容整理.docx"`；**只生成这一份完整整理版**，不要再生成基线/简版。
 4. **报告产物**：音频、txt/srt、docx 三个路径一并给出。
 
 ### 文档结构（固定）
@@ -162,7 +162,7 @@ TikTok 常需要网络可达 + 登录 cookies；`yt-dlp --skip-download --dump-j
 - 生成器输出 `toc=N pagebreaks=M links=N`，确认 `links == toc`。
 - 英文稿检查 `word.word` 这种缺空格问题；标点后应有空格。
 - 专名用 `--fixes fixes.json` 统一（如 `Nvidia Ace → NVIDIA ACE`）；正文和全文稿都要一致。
-- 基线稿只含概况+全文稿；需要“核心论点/逐节详解”时，由代理写 content.json 或 `--content` 传入。
+- 只交付完整整理版；不要额外生成基线/简版。完整版必须由代理写 content.json（含核心论点/逐节详解）后构建。
 - 在 Word/WPS 里打开，确认目录可点击、页码与正文一致。
 
 ### 专名 / 同音字修正

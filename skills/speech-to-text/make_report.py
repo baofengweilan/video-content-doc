@@ -102,6 +102,22 @@ LABELS = {
     },
 }
 
+LOCALES_PATH = os.path.join(HERE, 'locales.json')
+
+
+def _load_locale_packs():
+    try:
+        with open(LOCALES_PATH, encoding='utf-8') as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+for _code, _pack in _load_locale_packs().items():
+    _base = dict(LABELS['en'])
+    _base.update(_pack)
+    LABELS[str(_code).lower()] = _base
+
 
 def log(msg):
     print(msg, flush=True)
@@ -254,9 +270,15 @@ def guess_locale_from_text(lines):
     return "zh" if cjk > len(sample) * 0.15 else "en"
 
 
+def normalize_locale(code):
+    if not code:
+        return ""
+    return str(code).lower().replace("_", "-").split("-")[0].strip()
+
+
 def build_content(meta, transcript, source, locale, args,
                   detected=None, detected_prob=None):
-    L = LABELS[locale]
+    L = LABELS.get(locale, LABELS["en"])
     today = datetime.date.today().strftime("%Y-%m-%d")
     title = (meta.get("title") or "").strip()
     if not title:
@@ -348,8 +370,8 @@ def main():
     ap.add_argument("-o", "--out", help="输出 docx（默认 <标题>_video_report.docx）")
     ap.add_argument("--language", default="auto",
                     help="ASR 语言：zh / en / auto（默认 auto 自动检测）")
-    ap.add_argument("--locale", choices=["auto", "zh", "en"], default="auto",
-                    help="文档界面语言；默认 auto：中文视频→zh，其他→en")
+    ap.add_argument("--locale", default="auto",
+                    help="文档界面语言代码（zh/en/ja/ko/es/fr/de/ru/pt/it…）；auto=跟随检测语言")
     ap.add_argument("--content", help="可选的完整 content.json（增强版报告）")
     ap.add_argument("--cookies-from-browser", help="传给 yt-dlp，如 chrome / chrome:Profile 1")
     ap.add_argument("--device", choices=["cuda", "cpu"], help="传给 stt.py")
@@ -394,13 +416,15 @@ def main():
         detected = (lang_info or {}).get("language") or ""
         detected_prob = (lang_info or {}).get("probability")
         if args.locale != "auto":
-            locale = args.locale
+            locale = normalize_locale(args.locale)
         elif prepared and prepared.get("locale"):
-            locale = prepared["locale"]
+            locale = normalize_locale(prepared["locale"])
         elif detected:
-            locale = "zh" if str(detected).lower().startswith("zh") else "en"
+            locale = normalize_locale(detected)
         else:
             locale = guess_locale_from_text(transcript_lines)
+        if locale not in LABELS:
+            locale = "en"
         if detected:
             log("      检测语言：%s%s" % (
                 detected, (" (%.2f)" % detected_prob) if detected_prob is not None else ""))

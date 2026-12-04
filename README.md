@@ -8,7 +8,7 @@ The spoken language is **auto-detected**: the transcript stays in that language,
 
 Supported sources: local files, **Bilibili**, **YouTube**, **Douyin**, and **TikTok** — Bilibili/YouTube/TikTok via `yt-dlp` (TikTok is best-effort and may need network access + cookies), Douyin via `browser-use` reading the player's original audio.
 
-
+> 中文版在下方 · Chinese version below.
 
 ---
 
@@ -20,7 +20,8 @@ Supported sources: local files, **Bilibili**, **YouTube**, **Douyin**, and **Tik
 - **Local ASR**: faster-whisper `large-v3`, CUDA on NVIDIA GPUs, CPU fallback.
 - **Multilingual ASR, locale packs**: `large-v3` supports 99 languages. Document chrome ships packs for `en / zh / ja / ko / es / fr / de / ru / pt / it`; missing languages fall back to English. Add a pack in `locales.json` to extend, no code change.
 - **One-command pipeline**: `make_report.py '<url-or-path>'` downloads/reads the media, transcribes, and renders a baseline DOCX in one run; pass `--content` for the richer analysis report.
-- **Readable transcript**: tiny ASR segments are merged into 20–30 s paragraphs with punctuation; SRT keeps sentence-level timing.
+- **Readable transcript**: tiny ASR segments are merged into 20–30 s paragraphs with punctuation; English breaks at sentence ends once a paragraph is long enough. SRT keeps sentence-level timing.
+- **Fixes map**: `--fixes fixes.json` normalizes product names the ASR misheard (for example `Nvidia Ace` → `NVIDIA ACE`); `fixes.example.json` is a template.
 - **Styled DOCX**: dark cover, teal headings, table header `#1B6B7A`, alternating rows `#EDF3F5`, headers/footers, Roman page numbers for the TOC and Arabic for the body.
 - **TOC ready on open**: entries and page numbers are written at build time, page breaks are inserted to lock pagination, and each entry is an internal hyperlink. Ctrl+Click (Cmd+Click on macOS) in Word/WPS jumps to the section.
 - **Content/style separation**: sections, tables, and transcript come from `content.json`; styling is locked in the generator.
@@ -61,6 +62,13 @@ python skills/speech-to-text/make_report.py '<url-or-local-path>' -o report.docx
 python skills/speech-to-text/make_report.py '<url>' --content report.json -o report.docx
 ```
 
+Normalize product names the ASR misheard:
+
+```bash
+python skills/speech-to-text/make_report.py '<url-or-path>' \
+  --fixes fixes.example.json -o report.docx
+```
+
 ### Repo layout
 
 ```text
@@ -72,7 +80,10 @@ video-content-doc/
 │  ├─ make_report.py           # one command: URL/local file → docx
 │  ├─ config.example.json      # copy to config.json
 │  ├─ locales.json             # document chrome packs (en/zh/ja/ko/es/fr/de/ru/pt/it)
-│  └─ templates/example_content.json
+│  ├─ fixes.example.json       # proper-noun / homophone replacement map
+│  └─ templates/
+│     ├─ example_content.json
+│     └─ example_content_en.json
 ├─ examples/synthetic_content.json
 ├─ requirements.txt
 ├─ LICENSE
@@ -191,6 +202,7 @@ Douyin: read title, author, publish time, likes and comments from the page with 
 See:
 
 - `skills/speech-to-text/templates/example_content.json`
+- `skills/speech-to-text/templates/example_content_en.json`
 - `examples/synthetic_content.json`
 
 Three top-level keys:
@@ -314,6 +326,13 @@ python skills/speech-to-text/make_report.py '<url-or-local-path>' -o report.docx
 python skills/speech-to-text/make_report.py '<url>' --content report.json -o report.docx
 ```
 
+ASR 专名听错时用修正表：
+
+```bash
+python skills/speech-to-text/make_report.py '<url-or-local-path>' \
+  --fixes fixes.example.json -o report.docx
+```
+
 ### 目录结构
 
 ```text
@@ -322,8 +341,13 @@ video-content-doc/
 │  ├─ SKILL.md                 # 代理技能说明（工作流 / 文档结构 / 质量规则）
 │  ├─ stt.py                   # 本地转写 + 段落合并 + 标点
 │  ├─ make_content_doc.py      # content.json → 版式化 docx
+│  ├─ make_report.py           # 一条命令：URL/本地文件 → docx
 │  ├─ config.example.json      # 配置模板（复制为 config.json）
-│  └─ templates/example_content.json
+│  ├─ locales.json             # 界面语言包（en/zh/ja/ko/es/fr/de/ru/pt/it）
+│  ├─ fixes.example.json       # 专名/同音字替换表
+│  └─ templates/
+│     ├─ example_content.json
+│     └─ example_content_en.json
 ├─ examples/synthetic_content.json
 ├─ requirements.txt
 ├─ LICENSE
@@ -442,6 +466,7 @@ yt-dlp --skip-download --dump-json '<url>'
 参考：
 
 - `skills/speech-to-text/templates/example_content.json`
+- `skills/speech-to-text/templates/example_content_en.json`
 - `examples/synthetic_content.json`
 
 `content.json` 分三块：

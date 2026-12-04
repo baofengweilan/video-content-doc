@@ -65,6 +65,16 @@ curl.exe -L --fail -A "Mozilla/5.0 ... Chrome/158.0.0.0 Safari/537.36" `
 5. 下载后先 `ffprobe` 看 `codec_type=audio`。如果下载的视频只有 `codec_type=video`，改用 `music.playUrl` 单独下载音频，不要因为视频无音轨就判定视频没声音。
 6. 页面播放器拿不到源时，才退回「请用户提供 mp4 文件/分享链接」；**不要把搜索网页作为默认路径**。只有完全没有链接/ID 时才考虑搜索，而且搜索到相似视频不等于同一个源。
 
+### 国际版 TikTok（best-effort）
+
+优先用 `yt-dlp` 的通用 extractor（已内置 TikTok 支持）：
+
+```powershell
+yt-dlp -f "bestaudio/best" -x --audio-format m4a --cookies-from-browser chrome -o "audio.%(ext)s" "<url>"
+```
+
+TikTok 常需要网络可达 + 登录 cookies；`yt-dlp --skip-download --dump-json "<url>"` 可取元数据。当前技能**没有** TikTok 专用的 browser 取源分支，extractor 被反爬拦截时需手动抓媒体地址或另补分支。
+
 ### GPU 显存不足的降级
 
 `large-v3` 在 6GB 显存上可能 `CUDA out of memory`。优先改为 `device="cuda", compute_type="int8_float16"`；仍不行再用 `device="cpu", compute_type="int8"`（慢但可跑）。不要反复以同一 `float16` 配置重试。
